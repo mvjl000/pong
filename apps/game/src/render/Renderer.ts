@@ -1,5 +1,5 @@
 import { type GameConfig, playerIdentity } from '@tiltball/config';
-import { type Bubble, type EffectKind, type GameEngine, type GameEvent, isHarmful, type Player } from '@tiltball/game-engine';
+import { type Bubble, type EffectKind, type GameEngine, type GameEvent, isHarmful, isTrap, type Player } from '@tiltball/game-engine';
 import { Application, Container, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
 import { Flashes } from './Flashes.ts';
 import { barGlowTexture, glowTexture } from './textures.ts';
@@ -18,7 +18,7 @@ const playerColor = (id: string) => Number.parseInt(playerIdentity(id).color.sli
 /** Mixes a colour towards black. */
 const darken = (color: number, strength: number) =>
   [16, 8, 0].reduce((sum, shift) => sum | (Math.round(((color >> shift) & 255) * strength) << shift), 0);
-const bubbleColor = (kind: EffectKind) => (isHarmful(kind) ? COLORS.harm : COLORS.effect);
+const bubbleColor = (kind: EffectKind) => (isTrap(kind) ? COLORS.harm : COLORS.effect);
 /** Brightness of something that is about to run out, 0.2..1. */
 const expiryBlink = (secondsLeft: number) => (secondsLeft < 1.5 ? 0.6 + 0.4 * Math.cos(secondsLeft * 14) : 1);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -125,13 +125,16 @@ export class Renderer {
         break;
       case 'effect-collected': {
         const { x, y } = event.bubble;
-        const color = isHarmful(event.bubble.kind) ? COLORS.harm : this.#effectColor(event.player);
+        const { kind } = event.bubble;
+        const color = isTrap(kind) ? COLORS.harm : this.#effectColor(event.player);
         this.#flashes.ring(x, y, color, 34, 120, 0.5);
         this.#flashes.sparks(x, y, 0, -1, color, 8, 110);
         this.#flashes.sparks(x, y, 0, 1, color, 8, 110);
         // Draws the eye from the bubble to what has just happened to the paddle.
-        const paddle = this.#engine.player(event.player)?.paddle;
-        if (paddle && event.bubble.kind !== 'floor') this.#flashes.ring(paddle.x, paddle.y, color, 30, 170, 0.5);
+        const paddle = this.#engine.player(event.target)?.paddle;
+        if (paddle && kind !== 'floor') {
+          this.#flashes.ring(paddle.x, paddle.y, isHarmful(kind) ? COLORS.harm : color, 30, 170, 0.5);
+        }
         break;
       }
       case 'ball-lost': {
@@ -301,6 +304,8 @@ class PaddleView {
   readonly view = new Container();
   readonly #glow: Sprite;
   readonly #body = new Graphics();
+  /** Hangs beside the paddle while its steering is flipped. */
+  readonly #flipped = EFFECT_ICONS.flip(new Graphics(), 24).fill(COLORS.harm);
   readonly #config: GameConfig;
   #flash = 0;
   #refill = 0;
@@ -314,7 +319,7 @@ class PaddleView {
     this.#glow = new Sprite(glow);
     this.#glow.anchor.set(0.5);
     this.#glow.blendMode = 'add';
-    this.view.addChild(this.#glow, this.#body);
+    this.view.addChild(this.#glow, this.#body, this.#flipped);
   }
 
   flash(): void {
@@ -336,6 +341,16 @@ class PaddleView {
     this.view.visible = player.inGame;
     this.view.position.set(lerp(paddle.prevX, paddle.x, alpha), lerp(paddle.prevY, paddle.y, alpha));
     this.view.rotation = lerp(paddle.prevAngle, paddle.angle, alpha);
+
+    this.#flipped.visible = Boolean(effects.flip);
+    if (effects.flip) {
+      // Upright below the paddle, or above it where there is no room.
+      const distance = paddle.y > this.#config.arena.height - 70 ? -48 : 48;
+      const { rotation } = this.view;
+      this.#flipped.rotation = -rotation;
+      this.#flipped.position.set(Math.sin(rotation) * distance, Math.cos(rotation) * distance);
+      this.#flipped.alpha = expiryBlink(effects.flip.ticksLeft / this.#config.simulation.tickRate);
+    }
 
     const { count, lit } = this.#lights(paddle.softTouches);
     if (lit > this.#lit) this.#refill = 1;
@@ -442,9 +457,16 @@ const EFFECT_ICONS: Record<EffectKind, (graphics: Graphics, r: number) => Graphi
       .roundRect(-0.28 * r, -0.16 * r, 0.56 * r, 0.32 * r, 2)
       .poly([-0.42 * r, 0, -1.0 * r, -0.45 * r, -1.0 * r, 0.45 * r])
       .poly([0.42 * r, 0, 1.0 * r, -0.45 * r, 1.0 * r, 0.45 * r]),
+  // Left and right changing places.
+  flip: (g, r) =>
+    g
+      .rect(-0.45 * r, -0.55 * r, 1.35 * r, 0.22 * r)
+      .poly([-1.0 * r, -0.44 * r, -0.4 * r, -0.88 * r, -0.4 * r, 0])
+      .rect(-0.9 * r, 0.33 * r, 1.35 * r, 0.22 * r)
+      .poly([1.0 * r, 0.44 * r, 0.4 * r, 0, 0.4 * r, 0.88 * r]),
 };
 
-/** Makes a harmful bubble look like a mine, so that telling it apart doesn't depend on colour. */
+/** Makes a trap look like a mine, so that telling it apart doesn't depend on colour. */
 function drawSpikes(radius: number, color: number): Graphics {
   const graphics = new Graphics();
   for (let i = 0; i < 8; i++) {
@@ -467,7 +489,7 @@ class BubbleView {
     const r = radius * 0.52;
     const icon = EFFECT_ICONS[kind](new Graphics(), r).fill(this.#color);
     this.view.addChild(glow, this.#ring, icon);
-    if (isHarmful(kind)) this.view.addChild(drawSpikes(radius, this.#color));
+    if (isTrap(kind)) this.view.addChild(drawSpikes(radius, this.#color));
   }
 
   draw(bubble: Bubble, tickRate: number, time: number): void {

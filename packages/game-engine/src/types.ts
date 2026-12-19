@@ -84,8 +84,9 @@ export interface Paddle {
  * `floor`: the open bottom turns solid below the owner's part of the arena.
  * `long`: the owner's paddle is longer.
  * `short`: the owner's paddle is shorter, so this is one to avoid.
+ * `flip`: the owner's left and right are swapped. It goes to the opponent of whoever collects it.
  */
-export type EffectKind = 'floor' | 'long' | 'short';
+export type EffectKind = 'floor' | 'long' | 'short' | 'flip';
 
 export interface ActiveEffect {
   ticksLeft: number;
@@ -161,5 +162,6 @@ export type GameEvent =
   | { type: 'wall-hit'; x: number; y: number; nx: number; ny: number; speed: number; floorOf: PlayerId | null }
   | { type: 'ball-lost'; player: PlayerId; x: number }
   | { type: 'effect-spawned'; bubble: Bubble }
-  | { type: 'effect-collected'; player: PlayerId; bubble: Bubble }
+  /** `target` is the player it works on: the one who collected it, or their opponent. */
+  | { type: 'effect-collected'; player: PlayerId; target: PlayerId; bubble: Bubble }
   | { type: 'effect-expired'; player: PlayerId; kind: EffectKind };

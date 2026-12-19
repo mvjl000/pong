@@ -196,6 +196,16 @@ button:disabled {
   bottom: 0.8rem;
   color: var(--muted);
 }
+/* The thumb that has to relearn its way is on this pad, so it says so too. */
+.move.flipped {
+  background: color-mix(in srgb, var(--harm) 30%, var(--ground));
+  border-color: var(--harm);
+}
+.move.flipped .label {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--light);
+}
 
 .action strong {
   position: relative;

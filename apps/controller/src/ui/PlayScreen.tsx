@@ -68,6 +68,7 @@ const EFFECTS: Record<string, { name: string; isHarmful?: boolean }> = {
   floor: { name: 'Solid floor' },
   long: { name: 'Long paddle' },
   short: { name: 'Short paddle', isHarmful: true },
+  flip: { name: 'Flipped', isHarmful: true },
 };
 
 /** Fills the pad and drains like a tank. Counts down on its own between updates from the desktop. */
@@ -100,6 +101,7 @@ function MovePad({ controller, effects }: { controller: Controller; effects: Eff
   const [drag] = useState(() => new DragTracker());
   const [isTouched, setTouched] = useState(false);
   const paddle = useRef<HTMLDivElement>(null);
+  const isFlipped = effects.some((e) => e.kind === 'flip');
 
   const release = (event: PointerEvent) => {
     drag.up(event.pointerId);
@@ -121,9 +123,9 @@ function MovePad({ controller, effects }: { controller: Controller; effects: Eff
   });
 
   return (
-    <div ref={pad} className={`pad move ${isTouched ? 'touched' : ''}`}>
+    <div ref={pad} className={`pad move ${isFlipped ? 'flipped' : ''} ${isTouched ? 'touched' : ''}`}>
       <div ref={paddle} className={`paddle ${effects.map((e) => e.kind).join(' ')}`} />
-      <span className="label">Slide to move</span>
+      <span className="label">{isFlipped ? 'Left is right!' : 'Slide to move'}</span>
     </div>
   );
 }

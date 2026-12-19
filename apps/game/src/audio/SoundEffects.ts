@@ -1,6 +1,15 @@
 import { type GameConfig, SOUND } from '@tiltball/config';
-import { type GameEvent, isHarmful } from '@tiltball/game-engine';
-import { playBallLost, playEffectCollected, playHarmfulEffect, playPaddleBreak, playSoftHit, playTimedHit, playWallHit } from './synth.ts';
+import { type GameEvent, isTrap } from '@tiltball/game-engine';
+import {
+  playAttack,
+  playBallLost,
+  playEffectCollected,
+  playHarmfulEffect,
+  playPaddleBreak,
+  playSoftHit,
+  playTimedHit,
+  playWallHit,
+} from './synth.ts';
 
 /** `blocked`: switched on, but the browser waits for a click or key press on this page first. */
 export type SoundStatus = 'on' | 'off' | 'blocked';
@@ -78,7 +87,7 @@ export class SoundEffects {
           'effect',
           event.bubble.x,
           SOUND.effectCollected,
-          isHarmful(event.bubble.kind) ? playHarmfulEffect : playEffectCollected,
+          isTrap(event.bubble.kind) ? playHarmfulEffect : event.target === event.player ? playEffectCollected : playAttack,
         );
         break;
     }

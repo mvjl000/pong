@@ -102,6 +102,8 @@ export interface GameConfig {
     /** The same for the effect that makes it shorter. */
     shortPaddleSeconds: number;
     shortPaddleFactor: number;
+    /** How long the opponent's left and right stay swapped. */
+    flipSeconds: number;
   };
   versus: {
     /** Points needed to win a match. */
@@ -175,6 +177,7 @@ export function createGameConfig(): GameConfig {
       longPaddleFactor: 1.5,
       shortPaddleSeconds: 10,
       shortPaddleFactor: 0.5,
+      flipSeconds: 4,
     },
     versus: { pointsToWin: 5, breakSeconds: 2 },
   };

@@ -8,7 +8,7 @@ import {
   moveBall,
   yieldToBall,
 } from './ball.ts';
-import { EFFECT_KINDS, paddleLength, startEffect } from './effects.ts';
+import { EFFECT_KINDS, effectKindsFor, effectTarget, paddleLength, startEffect } from './effects.ts';
 import { distanceToSegment } from './geometry.ts';
 import { createPaddle, moveTarget, stepPaddle } from './paddle.ts';
 import type {
@@ -235,7 +235,13 @@ export class GameEngine {
     if (!player?.inGame || this.state.phase === 'paused') return;
     switch (command.type) {
       case 'move':
-        moveTarget(this.config.paddle, player.zone, player.paddle, command.dx, command.dy);
+        moveTarget(
+          this.config.paddle,
+          player.zone,
+          player.paddle,
+          player.effects.flip ? -command.dx : command.dx,
+          command.dy,
+        );
         break;
       case 'rotate':
         player.paddle.targetAngle = command.angle;
@@ -384,13 +390,14 @@ export class GameEngine {
     }
 
     const { ball } = state;
-    const owner = ball.lastHitBy === null ? undefined : this.player(ball.lastHitBy);
+    const collector = ball.lastHitBy === null ? undefined : this.player(ball.lastHitBy);
     const reach = config.ball.radius + config.effect.radius;
     state.bubbles = state.bubbles.filter((bubble) => {
       const distance = distanceToSegment(bubble.x, bubble.y, ball.prevX, ball.prevY, ball.x, ball.y);
-      if (owner && distance <= reach) {
-        startEffect(config, owner, bubble.kind);
-        this.#events.push({ type: 'effect-collected', player: owner.id, bubble });
+      const target = collector && effectTarget(bubble.kind, collector, this.participants);
+      if (target && distance <= reach) {
+        startEffect(config, target, bubble.kind);
+        this.#events.push({ type: 'effect-collected', player: collector.id, target: target.id, bubble });
         return false;
       }
       return ++bubble.ageTicks < bubble.lifeTicks;
@@ -404,7 +411,8 @@ export class GameEngine {
 
   #spawnBubble(): void {
     const { arena, effect, simulation } = this.config;
-    const { ball, bubbles } = this.state;
+    const { ball, bubbles, mode } = this.state;
+    const kinds = effectKindsFor(mode);
     for (let attempt = 0; attempt < 10; attempt++) {
       const x = this.#between(effect.margin, arena.width - effect.margin);
       const y = this.#between(effect.margin, arena.height * effect.zoneHeight);
@@ -414,7 +422,7 @@ export class GameEngine {
       if (!isClear) continue;
       const bubble = {
         id: this.#nextBubbleId++,
-        kind: EFFECT_KINDS[Math.floor(this.#random() * EFFECT_KINDS.length)]!,
+        kind: kinds[Math.floor(this.#random() * kinds.length)]!,
         x,
         y,
         ageTicks: 0,

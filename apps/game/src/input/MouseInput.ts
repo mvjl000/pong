@@ -13,6 +13,8 @@ export class MouseInput {
   readonly #keys = new Set<string>();
   readonly #listeners = new AbortController();
   #pointer: { x: number; y: number } | null = null;
+  /** Where across the arena the pointer was on the last update. */
+  #lastX: number | null = null;
   #angle = 0;
 
   constructor(
@@ -39,10 +41,15 @@ export class MouseInput {
     }
     this.#engine.command(this.#player, { type: 'rotate', angle: this.#angle });
 
-    const paddle = this.#engine.player(this.#player)?.paddle;
-    if (!this.#pointer || !paddle) return;
+    const player = this.#engine.player(this.#player);
+    if (!this.#pointer || !player) return;
+    const { paddle, effects } = player;
     const { x, y } = this.#toArena(this.#pointer.x, this.#pointer.y);
-    this.#engine.command(this.#player, { type: 'move', dx: x - paddle.targetX, dy: y - paddle.targetY });
+    // The paddle follows the pointer, but with its steering flipped it can only go by the
+    // pointer's movement, like a phone; chasing a spot the wrong way round would never arrive.
+    const dx = x - (effects.flip ? (this.#lastX ?? x) : paddle.targetX);
+    this.#engine.command(this.#player, { type: 'move', dx, dy: y - paddle.targetY });
+    this.#lastX = x;
   }
 
   stop(): void {

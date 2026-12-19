@@ -146,6 +146,16 @@ export function playHarmfulEffect(sound: Sound): void {
   }
 }
 
+/** A cheeky slide up and back down: somebody else's problem now. */
+export function playAttack(sound: Sound): void {
+  tone(sound, { type: 'sine', from: 320, to: 900, glide: 0.05, peak: 0.4, length: 0.07 });
+  const up = { ...sound, time: sound.time + 0.05 };
+  tone(up, { type: 'triangle', from: 440, to: 880, glide: 0.14, peak: 0.5, attack: 0.005, length: 0.18 });
+  const down = { ...sound, time: sound.time + 0.2 };
+  tone(down, { type: 'triangle', from: 880, to: 330, glide: 0.24, peak: 0.5, attack: 0.005, length: 0.34 });
+  tone(down, { type: 'square', from: 888, to: 333, glide: 0.24, peak: 0.07, attack: 0.005, length: 0.3 });
+}
+
 /** A falling tone with a breath of air, as the ball drops out of sight. */
 export function playBallLost(sound: Sound): void {
   tone(sound, { type: 'triangle', from: 440, to: 70, glide: 0.55, peak: 0.6, attack: 0.01, length: 0.7 });

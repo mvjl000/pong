@@ -12,12 +12,13 @@ second, so hammering doesn't help.
 - **Solo:** keep the ball from falling out of the open bottom for as long as you can.
 - **Match:** each player has half of the arena. If the ball falls on your side, the other player
   scores. First to five points wins.
-- **Effects:** a bubble's effect goes to whoever hit the ball last. Effects on the same
-  thing replace each other, such as a long and a short paddle; others can work at the same time.
+- **Effects:** whoever hit the ball last collects the bubble. Effects on the same thing replace each
+  other, such as a long and a short paddle; others can work at the same time.
   - Solid floor: the ball bounces off your floor for five seconds. In a match it protects only your own
     half, and shows your colour.
   - Long paddle: half as long again for ten seconds.
   - Short paddle: half as long for ten seconds. Its bubble is red with spikes; steer clear of it.
+  - Flip: swaps your opponent's left and right for four seconds. Only appears in a match.
 
 The mode follows from who has joined. Scan the code to enter the lobby, then start alone, or wait for
 a second player to scan the same code. Someone who joins during a game waits for the next one.
@@ -140,13 +141,15 @@ Three values shape the game beyond the basics. Set the first two to 0 to switch 
 
 ## Extending
 
-**Another effect:** add its name to `EffectKind` in `types.ts` and its rules to `EFFECTS` in `effects.ts`,
-both in the engine: how long it lasts, whether it is harmful, and what it `changes`. Effects that change
-the same thing replace each other. The engine then spawns it, hands it to whoever hit the ball last and
-counts it down. Make it do something by checking the player's `effects`
-where it matters, as `#stepBall` does for the solid floor and `paddleLength` for the paddle. The bubble's
-icon is under `EFFECT_ICONS` in `Renderer.ts`, and the name on the phone under `EFFECTS` in
-`PlayScreen.tsx`.
+**Another effect:** add its name to `EffectKind` in `types.ts` and its rules to `EFFECTS` in
+`effects.ts`, both in the engine: how long it lasts, whether it is harmful or an attack on the opponent,
+and what it `changes`. Effects that change the same thing replace each other. The engine then spawns it,
+hands it to whoever hit the ball last, or to their opponent if it is an attack, and counts it down. Make
+it do something by checking the player's `effects` where it matters, as `#stepBall` does for the solid
+floor and `paddleLength` for the paddle. The bubble's icon is under `EFFECT_ICONS` in `Renderer.ts`, and
+the name on the phone under `EFFECTS` in `PlayScreen.tsx`.
+
+Ideas for more are in [IDEAS.md](IDEAS.md).
 
 **Sounds:** they are generated in `apps/game/src/audio/synth.ts`, without audio files. `SoundEffects.ts`
 decides which game event plays what, and loudness is in `packages/config/src/sound.ts`.

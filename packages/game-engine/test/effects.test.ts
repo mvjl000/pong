@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EffectKind } from '../src/types.ts';
 import { startEffect } from '../src/effects.ts';
-import { isHarmful } from '../src/index.ts';
+import { isTrap } from '../src/index.ts';
 import { Game } from './helpers.ts';
 
 /** A game where the ball hovers out of the way and no bubbles appear on their own. */
@@ -163,8 +163,8 @@ describe('short paddle', () => {
 
   it('only affects the player who hit the ball last', () => {
     const game = quietGame();
-    expect(isHarmful('short')).toBe(true);
-    expect(isHarmful('long') || isHarmful('floor')).toBe(false);
+    expect(isTrap('short')).toBe(true);
+    expect(isTrap('long') || isTrap('floor') || isTrap('flip')).toBe(false);
     collect(game, 'short').seconds(0.5);
     expect(game.rival.effects).toEqual({});
     expect(game.rival.paddle.width).toBe(210);
@@ -201,5 +201,59 @@ describe('effects on the same thing', () => {
     startEffect(game.engine.config, game.rival, 'short');
     expect(Object.keys(game.player.effects)).toEqual(['long']);
     expect(Object.keys(game.rival.effects)).toEqual(['short']);
+  });
+});
+
+describe('flip', () => {
+  const match = () => {
+    const game = new Game((c) => {
+      c.ball.gravity = 0;
+      c.effect.firstSpawnSeconds = [999, 999];
+    }).connectRival().play();
+    return game.placeBall(800, 100, 0, 0);
+  };
+  /** How far the paddle ends up from where it was after sliding a thumb. */
+  const slide = (game: Game, id: 'p1' | 'p2', dx: number, dy: number) => {
+    const { paddle } = game.engine.player(id)!;
+    const { x, y } = paddle;
+    game.engine.command(id, { type: 'move', dx, dy });
+    game.seconds(0.5);
+    return [Math.round(paddle.x - x), Math.round(paddle.y - y)];
+  };
+
+  it('swaps left and right, but not up and down, for the opponent only', () => {
+    const game = collect(match(), 'flip');
+    expect(game.events.find((e) => e.type === 'effect-collected')).toMatchObject({ player: 'p1', target: 'p2' });
+    expect(game.player.effects).toEqual({});
+    expect(slide(game, 'p2', 50, -40)).toEqual([-50, -40]);
+    expect(slide(game, 'p1', 50, -40)).toEqual([50, -40]);
+  });
+
+  it('wears off after four seconds without moving the paddle', () => {
+    const game = collect(match(), 'flip');
+    slide(game, 'p2', 50, 0);
+    const { x } = game.rival.paddle;
+    game.seconds(3.6);
+    expect(game.rival.effects).toEqual({});
+    expect(game.rival.paddle.x).toBeCloseTo(x);
+    expect(slide(game, 'p2', 50, 0)).toEqual([50, 0]);
+  });
+
+  it('only turns up in a match', () => {
+    const kinds = (game: Game) => {
+      const seen = new Set<string>();
+      game.engine.config.effect.lifetimeSeconds = 0.5;
+      game.engine.config.effect.spawnSeconds = [0.1, 0.1];
+      game.seconds(30);
+      for (const e of game.events) if (e.type === 'effect-spawned') seen.add(e.bubble.kind);
+      return [...seen].sort();
+    };
+    const start = (c: Parameters<ConstructorParameters<typeof Game>[0] & {}>[0]) => {
+      c.ball.gravity = 0;
+      c.effect.firstSpawnSeconds = [0.1, 0.1];
+    };
+    const still = (game: Game) => game.play().placeBall(800, 850, 0, 0);
+    expect(kinds(still(new Game(start)))).toEqual(['floor', 'long', 'short']);
+    expect(kinds(still(new Game(start).connectRival()))).toEqual(['flip', 'floor', 'long', 'short']);
   });
 });
