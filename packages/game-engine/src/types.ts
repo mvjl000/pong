@@ -111,7 +111,7 @@ export interface Player {
   zone: Zone;
   score: number;
   paddle: Paddle;
-  /** Effects working for this player right now; different kinds can overlap. */
+  /** Effects working for this player right now; never two that change the same thing. */
   effects: Partial<Record<EffectKind, ActiveEffect>>;
 }
 

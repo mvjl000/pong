@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { overlapRoundedBox, sweepRoundedBox } from '../src/geometry.ts';
 import { Game, pureReflection, seeded } from './helpers.ts';
+import { startEffect } from '../src/effects.ts';
 
 const DEG = Math.PI / 180;
 const speed = (b: { vx: number; vy: number }) => Math.hypot(b.vx, b.vy);
@@ -144,7 +145,7 @@ describe('robustness', () => {
           if (random() < 0.02) {
             const kind = random() < 0.5 ? 'long' : 'short';
             if (game.player.effects[kind]) delete game.player.effects[kind];
-            else game.player.effects[kind] = { ticksLeft: 1e9, totalTicks: 1e9 };
+            else startEffect(config, game.player, kind);
           }
           const { targetX, targetY } = game.paddle;
           const lunge = random() < 0.1;

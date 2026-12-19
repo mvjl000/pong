@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EffectKind } from '../src/types.ts';
+import { startEffect } from '../src/effects.ts';
 import { isHarmful } from '../src/index.ts';
 import { Game } from './helpers.ts';
 
@@ -160,14 +161,6 @@ describe('short paddle', () => {
     expect(game.count('paddle-hit')).toBe(0);
   });
 
-  it('combines with a long paddle instead of replacing it', () => {
-    const game = collect(quietGame(), 'long').seconds(5);
-    collect(game, 'short').seconds(0.5);
-    expect(game.paddle.width).toBeCloseTo(157.5);
-    game.seconds(5);
-    expect(game.paddle.width).toBe(105);
-  });
-
   it('only affects the player who hit the ball last', () => {
     const game = quietGame();
     expect(isHarmful('short')).toBe(true);
@@ -175,5 +168,38 @@ describe('short paddle', () => {
     collect(game, 'short').seconds(0.5);
     expect(game.rival.effects).toEqual({});
     expect(game.rival.paddle.width).toBe(210);
+  });
+});
+
+describe('effects on the same thing', () => {
+  it.each([
+    { first: 'long', second: 'short', width: 105 },
+    { first: 'short', second: 'long', width: 315 },
+  ] as const)('replace each other: $first, then $second', ({ first, second, width }) => {
+    const game = collect(quietGame(), first).seconds(5);
+    collect(game, second).seconds(0.7);
+    expect(Object.keys(game.player.effects)).toEqual([second]);
+    expect(game.paddle.width).toBe(width);
+    // The new one gets its full time, and the old one does not come back after it.
+    game.seconds(9);
+    expect(game.paddle.width).toBe(width);
+    game.seconds(1);
+    expect(game.player.effects).toEqual({});
+    expect(game.paddle.width).toBe(210);
+  });
+
+  it('leave effects on other things alone', () => {
+    const game = collect(quietGame(), 'floor').seconds(1);
+    collect(game, 'long').seconds(1);
+    collect(game, 'short').seconds(1);
+    expect(Object.keys(game.player.effects).sort()).toEqual(['floor', 'short']);
+    expect(game.player.effects.floor?.ticksLeft).toBeLessThan(2.1 * 240);
+  });
+
+  it('do not reach across to the other player', () => {
+    const game = collect(quietGame(), 'long');
+    startEffect(game.engine.config, game.rival, 'short');
+    expect(Object.keys(game.player.effects)).toEqual(['long']);
+    expect(Object.keys(game.rival.effects)).toEqual(['short']);
   });
 });

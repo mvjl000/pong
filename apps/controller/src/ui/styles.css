@@ -191,9 +191,6 @@ button:disabled {
 .move .paddle.short {
   width: 20%;
 }
-.move .paddle.long.short {
-  width: 30%;
-}
 .move .label {
   position: absolute;
   bottom: 0.8rem;

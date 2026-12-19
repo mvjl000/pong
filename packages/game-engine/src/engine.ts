@@ -8,7 +8,7 @@ import {
   moveBall,
   yieldToBall,
 } from './ball.ts';
-import { EFFECT_KINDS, EFFECT_SECONDS, paddleLength } from './effects.ts';
+import { EFFECT_KINDS, paddleLength, startEffect } from './effects.ts';
 import { distanceToSegment } from './geometry.ts';
 import { createPaddle, moveTarget, stepPaddle } from './paddle.ts';
 import type {
@@ -265,8 +265,9 @@ export class GameEngine {
   step(): void {
     const { state } = this;
     if (state.phase === 'paused') return;
-    for (const { paddle, zone, effects } of this.participants) {
-      stepPaddle(this.config.paddle, zone, paddle, paddleLength(this.config, effects), this.#dt);
+    for (const player of this.participants) {
+      const { paddle, zone } = player;
+      stepPaddle(this.config.paddle, zone, paddle, paddleLength(this.config, player), this.#dt);
     }
     if (state.phase === 'countdown') {
       if (--state.countdownTicks <= 0) this.#enter('playing');
@@ -388,9 +389,7 @@ export class GameEngine {
     state.bubbles = state.bubbles.filter((bubble) => {
       const distance = distanceToSegment(bubble.x, bubble.y, ball.prevX, ball.prevY, ball.x, ball.y);
       if (owner && distance <= reach) {
-        // Collecting the same one again starts its time over.
-        const totalTicks = Math.round(EFFECT_SECONDS[bubble.kind](config) * config.simulation.tickRate);
-        owner.effects[bubble.kind] = { ticksLeft: totalTicks, totalTicks };
+        startEffect(config, owner, bubble.kind);
         this.#events.push({ type: 'effect-collected', player: owner.id, bubble });
         return false;
       }
