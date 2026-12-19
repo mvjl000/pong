@@ -47,6 +47,18 @@ header {
   color: var(--light);
 }
 
+.header-side {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.header-side button {
+  margin: 0;
+}
+.header-side .attention {
+  color: var(--ball);
+}
+
 .status {
   display: flex;
   align-items: center;

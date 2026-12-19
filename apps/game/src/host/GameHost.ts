@@ -2,6 +2,7 @@ import { ReconnectingSocket, Store } from '@tiltball/client';
 import { NETWORK, PLAYERS } from '@tiltball/config';
 import { GameEngine, type Mode, type PauseReason, type Phase, type PlayerId } from '@tiltball/game-engine';
 import type { ActionName, PlayerMessage, SeatStatus, ServerMessage } from '@tiltball/protocol';
+import { SoundEffects, type SoundStatus } from '../audio/SoundEffects.ts';
 import { MouseInput } from '../input/MouseInput.ts';
 import { Renderer } from '../render/Renderer.ts';
 import { Seat } from './Seat.ts';
@@ -27,6 +28,7 @@ export interface HostSnapshot {
   /** Another tab has taken over this session. */
   replaced: boolean;
   pairing: Pairing | null;
+  sound: SoundStatus;
   seats: SeatSnapshot[];
   phase: Phase;
   mode: Mode;
@@ -55,6 +57,7 @@ export class GameHost {
     serverFull: false,
     replaced: false,
     pairing: null,
+    sound: 'off',
     seats: PLAYERS.map(({ id }) => ({ id, status: 'open', byMouse: false, inGame: false, score: 0 })),
     phase: 'waiting',
     mode: 'solo',
@@ -66,6 +69,7 @@ export class GameHost {
     timeMs: 0,
   });
   readonly #renderer = new Renderer(this.engine);
+  readonly #sounds = new SoundEffects(this.engine.config.arena.width, (sound) => this.store.set({ sound }));
   readonly #socket: ReconnectingSocket;
   readonly #seats = PLAYERS.map(({ id }) => new Seat(id));
   #mouse: MouseInput | null = null;
@@ -99,6 +103,8 @@ export class GameHost {
         this.proceed();
       } else if (event.code === 'Escape' || event.code === 'KeyP') {
         this.togglePause();
+      } else if (event.code === 'KeyM') {
+        this.toggleSound();
       }
     });
   }
@@ -129,6 +135,11 @@ export class GameHost {
 
   togglePause(): void {
     if (!this.engine.pause()) this.engine.resume();
+  }
+
+  toggleSound(): void {
+    // When blocked, the player is asking for sound, not for silence.
+    this.#sounds.setEnabled(this.store.get().sound !== 'on');
   }
 
   /** Lets someone at the computer play with mouse and keyboard, alone or against a phone. */
@@ -283,6 +294,7 @@ export class GameHost {
     for (const event of events) {
       if (event.type === 'phase' && event.phase === 'gameover') this.#gameOverAt = performance.now();
       this.#renderer.handle(event);
+      this.#sounds.handle(event);
     }
     this.#renderer.draw(this.#accumulator / step, elapsed);
 

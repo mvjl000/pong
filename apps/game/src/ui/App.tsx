@@ -22,7 +22,10 @@ export function App({ host }: { host: GameHost }) {
     <div className={`app ${usesMouse && snapshot.phase === 'playing' ? 'hide-cursor' : ''}`}>
       <header>
         <span className="wordmark">Tiltball</span>
-        <Status snapshot={snapshot} />
+        <div className="header-side">
+          <SoundSwitch host={host} status={snapshot.sound} />
+          <Status snapshot={snapshot} />
+        </div>
       </header>
       <main>
         <Backdrop snapshot={snapshot} />
@@ -32,6 +35,28 @@ export function App({ host }: { host: GameHost }) {
         </div>
       </main>
     </div>
+  );
+}
+
+function SoundSwitch({ host, status }: { host: GameHost; status: HostSnapshot['sound'] }) {
+  // Pressing the button already lifts the browser's block, so by the time of the click the
+  // status has changed. Remember what the player was responding to.
+  const wasBlocked = useRef(false);
+  const press = () => (wasBlocked.current = status === 'blocked');
+  return (
+    <button
+      className={`link ${status === 'blocked' ? 'attention' : ''}`}
+      title="Press M to switch sound on or off"
+      onPointerDown={press}
+      onKeyDown={press}
+      onClick={(event) => {
+        if (!wasBlocked.current) host.toggleSound();
+        // After a mouse click, give Space back to the game.
+        if (event.detail > 0) event.currentTarget.blur();
+      }}
+    >
+      {{ on: 'Sound on', off: 'Sound off', blocked: 'Click anywhere for sound' }[status]}
+    </button>
   );
 }
 

@@ -1,0 +1,116 @@
+/**
+ * The game's sounds, built from oscillators and noise rather than audio files. Each function
+ * schedules one sound and leaves nothing behind.
+ */
+
+export interface Sound {
+  context: BaseAudioContext;
+  output: AudioNode;
+  /** When to play, on the context's clock. */
+  time: number;
+  /** Loudness, 0..1. */
+  volume: number;
+}
+
+const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+function noiseBuffer(context: BaseAudioContext): AudioBuffer {
+  let buffer = noiseBuffers.get(context);
+  if (!buffer) {
+    buffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    noiseBuffers.set(context, buffer);
+  }
+  return buffer;
+}
+
+/** A gain that jumps up without a click and then fades out. */
+function envelope({ context, output, time }: Sound, peak: number, attack: number, length: number): GainNode {
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(0.0001, time);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), time + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, time + length);
+  gain.connect(output);
+  return gain;
+}
+
+interface Tone {
+  type: OscillatorType;
+  from: number;
+  to: number;
+  /** Time taken to glide between the two pitches. */
+  glide: number;
+  peak: number;
+  attack?: number;
+  length: number;
+}
+
+function tone(sound: Sound, { type, from, to, glide, peak, attack = 0.002, length }: Tone): void {
+  const { context, time, volume } = sound;
+  const oscillator = context.createOscillator();
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(from, time);
+  oscillator.frequency.exponentialRampToValueAtTime(to, time + glide);
+  oscillator.connect(envelope(sound, peak * volume, attack, length));
+  oscillator.start(time);
+  oscillator.stop(time + length);
+}
+
+interface Noise {
+  filter: BiquadFilterType;
+  from: number;
+  to: number;
+  peak: number;
+  attack?: number;
+  length: number;
+}
+
+function noise(sound: Sound, { filter, from, to, peak, attack = 0.001, length }: Noise): void {
+  const { context, time, volume } = sound;
+  const source = context.createBufferSource();
+  source.buffer = noiseBuffer(context);
+  const shape = context.createBiquadFilter();
+  shape.type = filter;
+  shape.frequency.setValueAtTime(from, time);
+  shape.frequency.exponentialRampToValueAtTime(to, time + length);
+  source.connect(shape).connect(envelope(sound, peak * volume, attack, length));
+  source.start(time);
+  source.stop(time + length);
+}
+
+/** A bright wooden knock. Harder hits are higher and crisper; boosted ones gain a deep thump. */
+export function playPaddleHit(sound: Sound, strength: number, boosted: boolean): void {
+  const pitch = 360 + 260 * strength;
+  tone(sound, { type: 'triangle', from: pitch * 1.5, to: pitch, glide: 0.03, peak: 0.75, length: 0.16 });
+  tone(sound, { type: 'sine', from: pitch * 2.76, to: pitch * 2.7, glide: 0.03, peak: 0.16, length: 0.06 });
+  noise(sound, { filter: 'bandpass', from: 2600, to: 1800, peak: 0.15 + 0.35 * strength, length: 0.025 });
+  if (boosted) tone(sound, { type: 'sine', from: 190, to: 55, glide: 0.14, peak: 0.8, length: 0.28 });
+}
+
+/** A short, dull tap that stays in the background. */
+export function playWallHit(sound: Sound, strength: number): void {
+  const pitch = 170 + 70 * strength;
+  tone(sound, { type: 'sine', from: pitch * 1.6, to: pitch, glide: 0.025, peak: 0.8, length: 0.11 });
+  noise(sound, { filter: 'lowpass', from: 1100, to: 400, peak: 0.25, length: 0.03 });
+}
+
+/** A bubble pop that opens into two rising chime notes. */
+export function playBonusCollected(sound: Sound): void {
+  tone(sound, { type: 'sine', from: 320, to: 900, glide: 0.05, peak: 0.45, length: 0.07 });
+  for (const [delay, pitch, length] of [
+    [0.04, 659, 0.22],
+    [0.12, 988, 0.45],
+  ] as const) {
+    const note = { ...sound, time: sound.time + delay };
+    tone(note, { type: 'triangle', from: pitch, to: pitch, glide: 0.01, peak: 0.5, attack: 0.004, length });
+    tone(note, { type: 'sine', from: pitch * 2, to: pitch * 2, glide: 0.01, peak: 0.14, attack: 0.004, length: length * 0.6 });
+  }
+}
+
+/** A falling tone with a breath of air, as the ball drops out of sight. */
+export function playBallLost(sound: Sound): void {
+  tone(sound, { type: 'triangle', from: 440, to: 70, glide: 0.55, peak: 0.6, attack: 0.01, length: 0.7 });
+  tone(sound, { type: 'sine', from: 220, to: 45, glide: 0.55, peak: 0.45, attack: 0.01, length: 0.75 });
+  noise(sound, { filter: 'lowpass', from: 1800, to: 150, peak: 0.22, attack: 0.04, length: 0.5 });
+}

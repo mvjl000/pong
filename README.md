@@ -28,6 +28,9 @@ be on be on the same network. To try the game without a phone, or to play agains
 keyboard below the code: mouse to move, A and D or the wheel to turn, click to boost, Space to
 start, P to pause.
 
+Sound plays on the computer, not on the phones. Browsers keep a page silent until someone clicks it or
+presses a key, so click once if the top bar asks for it. M switches sound on and off.
+
 For a faster production build, run `pnpm build` once and then `pnpm start`.
 
 ## Set up an iPhone
@@ -124,6 +127,9 @@ Three values shape the game beyond the basics. Set the first two to 0 to switch 
 **Another bonus:** add its name to `BonusKind` in `types.ts` and describe its effect in `bonuses.ts`
 of the engine. Effects adjust how the paddle hits; the physics code stays as it is. The desktop and
 phone apps still need a look and a label for it.
+
+**Sounds:** they are generated in `apps/game/src/audio/synth.ts`, without audio files. `SoundEffects.ts`
+decides which game event plays what, and loudness is in `packages/config/src/sound.ts`.
 
 **Match rules:** points to win and the break between points are under `versus` in the game config. What
 happens when the ball is lost is decided in one place, `#loseBall` in `engine.ts`.
