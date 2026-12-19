@@ -53,11 +53,11 @@ describe('game lifecycle', () => {
   it('restarts with a clean slate and the same player', () => {
     const game = new Game().play().placePaddle(200, 200).placeBall(800, 880, 0, 600);
     game.seconds(1);
-    game.player.bonuses.floor = { ticksLeft: 500, totalTicks: 1200 };
+    game.player.effects.floor = { ticksLeft: 500, totalTicks: 1200 };
     expect(game.engine.restart()).toBe(true);
     expect(phase(game)).toBe('countdown');
     expect(game.engine.survivalSeconds).toBe(0);
-    expect(game.player.bonuses).toEqual({});
+    expect(game.player.effects).toEqual({});
     expect(game.ball.y).toBe(230);
   });
 

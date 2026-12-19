@@ -120,7 +120,7 @@ export function playWallHit(sound: Sound, strength: number): void {
 }
 
 /** A bubble pop that opens into two rising chime notes. */
-export function playBonusCollected(sound: Sound): void {
+export function playEffectCollected(sound: Sound): void {
   tone(sound, { type: 'sine', from: 320, to: 900, glide: 0.05, peak: 0.45, length: 0.07 });
   for (const [delay, pitch, length] of [
     [0.04, 659, 0.22],
@@ -129,6 +129,20 @@ export function playBonusCollected(sound: Sound): void {
     const note = { ...sound, time: sound.time + delay };
     tone(note, { type: 'triangle', from: pitch, to: pitch, glide: 0.01, peak: 0.5, attack: 0.004, length });
     tone(note, { type: 'sine', from: pitch * 2, to: pitch * 2, glide: 0.01, peak: 0.14, attack: 0.004, length: length * 0.6 });
+  }
+}
+
+/** The same chime gone wrong: two notes stepping down, with a sour edge. */
+export function playHarmfulEffect(sound: Sound): void {
+  noise(sound, { filter: 'bandpass', from: 1400, to: 500, peak: 0.4, length: 0.08 });
+  for (const [delay, pitch, length] of [
+    [0.03, 466, 0.2],
+    [0.14, 311, 0.4],
+  ] as const) {
+    const note = { ...sound, time: sound.time + delay };
+    tone(note, { type: 'triangle', from: pitch, to: pitch * 0.97, glide: length, peak: 0.5, attack: 0.004, length });
+    // Slightly out of tune with the first, so that the two beat against each other.
+    tone(note, { type: 'square', from: pitch * 1.04, to: pitch, glide: length, peak: 0.09, attack: 0.004, length });
   }
 }
 

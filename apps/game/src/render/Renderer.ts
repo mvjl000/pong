@@ -1,7 +1,7 @@
 import { type GameConfig, playerIdentity } from '@tiltball/config';
-import type { BonusKind, Bubble, GameEngine, GameEvent, Player } from '@tiltball/game-engine';
+import { type Bubble, type EffectKind, type GameEngine, type GameEvent, isHarmful, type Player } from '@tiltball/game-engine';
 import { Application, Container, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
-import { Effects } from './Effects.ts';
+import { Flashes } from './Flashes.ts';
 import { barGlowTexture, glowTexture } from './textures.ts';
 import { COLORS } from './theme.ts';
 
@@ -18,6 +18,7 @@ const playerColor = (id: string) => Number.parseInt(playerIdentity(id).color.sli
 /** Mixes a colour towards black. */
 const darken = (color: number, strength: number) =>
   [16, 8, 0].reduce((sum, shift) => sum | (Math.round(((color >> shift) & 255) * strength) << shift), 0);
+const bubbleColor = (kind: EffectKind) => (isHarmful(kind) ? COLORS.harm : COLORS.effect);
 /** Brightness of something that is about to run out, 0.2..1. */
 const expiryBlink = (secondsLeft: number) => (secondsLeft < 1.5 ? 0.6 + 0.4 * Math.cos(secondsLeft * 14) : 1);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -28,7 +29,7 @@ export class Renderer {
   readonly #app = new Application();
   /** Everything inside is in arena units; only this container knows about pixels. */
   readonly #arena = new Container();
-  readonly #effects = new Effects();
+  readonly #flashes = new Flashes();
   readonly #trail = new Graphics();
   readonly #ball = new Container();
   readonly #paddles = new Map<string, PaddleView>();
@@ -85,7 +86,7 @@ export class Renderer {
       this.#trail,
       paddleLayer,
       this.#ball,
-      this.#effects.view,
+      this.#flashes.view,
     );
     this.#app.stage.addChild(this.#arena);
   }
@@ -103,38 +104,41 @@ export class Renderer {
         if (!event.timed) {
           // The fireworks are for good timing; a soft touch only blows out one of the lights.
           const spot = event.counted && this.#paddles.get(event.player)?.lightPosition(event.softTouches);
-          if (spot) this.#effects.sparks(spot.x, spot.y, 0, 1, color, 5, 50);
+          if (spot) this.#flashes.sparks(spot.x, spot.y, 0, 1, color, 5, 50);
           break;
         }
         const strength = Math.min(1, event.speed / 1600);
-        this.#effects.ring(event.x, event.y, color, 8, 60 + 110 * strength);
+        this.#flashes.ring(event.x, event.y, color, 8, 60 + 110 * strength);
         const count = Math.round(10 * (0.5 + strength));
-        this.#effects.sparks(event.x, event.y, event.nx, event.ny, color, count, 70 + 170 * strength);
+        this.#flashes.sparks(event.x, event.y, event.nx, event.ny, color, count, 70 + 170 * strength);
         this.#paddles.get(event.player)?.flash();
         break;
       }
       case 'paddle-broke': {
         const color = this.#colorOf(event.player);
-        this.#effects.sparks(event.x, event.y, 0, 1, color, 14, 130);
-        this.#effects.sparks(event.x, event.y, 0, -1, color, 6, 70);
+        this.#flashes.sparks(event.x, event.y, 0, 1, color, 14, 130);
+        this.#flashes.sparks(event.x, event.y, 0, -1, color, 6, 70);
         break;
       }
       case 'wall-hit':
-        this.#effects.wall(event.x, event.y, event.nx, event.ny, event.floorOf ? this.#bonusColor(event.floorOf) : COLORS.light, Math.min(1, event.speed / 1400));
+        this.#flashes.wall(event.x, event.y, event.nx, event.ny, event.floorOf ? this.#effectColor(event.floorOf) : COLORS.light, Math.min(1, event.speed / 1400));
         break;
-      case 'bonus-collected': {
+      case 'effect-collected': {
         const { x, y } = event.bubble;
-        const color = this.#bonusColor(event.player);
-        this.#effects.ring(x, y, color, 34, 120, 0.5);
-        this.#effects.sparks(x, y, 0, -1, color, 8, 110);
-        this.#effects.sparks(x, y, 0, 1, color, 8, 110);
+        const color = isHarmful(event.bubble.kind) ? COLORS.harm : this.#effectColor(event.player);
+        this.#flashes.ring(x, y, color, 34, 120, 0.5);
+        this.#flashes.sparks(x, y, 0, -1, color, 8, 110);
+        this.#flashes.sparks(x, y, 0, 1, color, 8, 110);
+        // Draws the eye from the bubble to what has just happened to the paddle.
+        const paddle = this.#engine.player(event.player)?.paddle;
+        if (paddle && event.bubble.kind !== 'floor') this.#flashes.ring(paddle.x, paddle.y, color, 30, 170, 0.5);
         break;
       }
       case 'ball-lost': {
         const floor = this.#engine.config.arena.height;
         const color = this.#engine.state.mode === 'versus' ? this.#colorOf(event.player) : COLORS.ball;
-        this.#effects.sparks(event.x, floor, 0, -1, color, 18, 260);
-        this.#effects.ring(event.x, floor, color, 10, 220, 0.7);
+        this.#flashes.sparks(event.x, floor, 0, -1, color, 18, 260);
+        this.#flashes.ring(event.x, floor, color, 10, 220, 0.7);
         this.#trailPoints = [];
         break;
       }
@@ -153,7 +157,7 @@ export class Renderer {
     }
     this.#drawFloors(state.players);
     this.#drawBubbles(state.bubbles);
-    if (state.phase !== 'paused') this.#effects.draw(seconds);
+    if (state.phase !== 'paused') this.#flashes.draw(seconds);
     this.#app.render();
   }
 
@@ -162,17 +166,17 @@ export class Renderer {
     return this.#engine.state.mode === 'versus' ? playerColor(player) : COLORS.light;
   }
 
-  /** In a match a bonus takes on its owner's colour. */
-  #bonusColor(player: string): number {
-    return this.#engine.state.mode === 'versus' ? playerColor(player) : COLORS.bonus;
+  /** In a match an effect takes on its owner's colour. */
+  #effectColor(player: string): number {
+    return this.#engine.state.mode === 'versus' ? playerColor(player) : COLORS.effect;
   }
 
   /** A solid floor is as plain to see as the walls, and blinks before it goes. */
   #drawFloors(players: Player[]): void {
     this.#floors.clear();
-    for (const { id, inGame, zone, bonuses } of players) {
-      if (!inGame || !bonuses.floor) continue;
-      const { ticksLeft, totalTicks } = bonuses.floor;
+    for (const { id, inGame, zone, effects } of players) {
+      if (!inGame || !effects.floor) continue;
+      const { ticksLeft, totalTicks } = effects.floor;
       const { tickRate } = this.#engine.config.simulation;
       const left = ticksLeft / tickRate;
       // Unrolls from the middle when it starts; it is solid from the first moment.
@@ -180,7 +184,7 @@ export class Renderer {
       const blink = expiryBlink(left);
       const half = ((zone.right - zone.left) / 2) * opening;
       const middle = (zone.left + zone.right) / 2;
-      const color = this.#bonusColor(id);
+      const color = this.#effectColor(id);
       // Light rising off the floor, in strips too thin to tell apart.
       for (let i = 0; i < FLOOR_GLOW / 4; i++) {
         const strength = 1 - (i * 4) / FLOOR_GLOW;
@@ -246,7 +250,7 @@ export class Renderer {
     for (const bubble of bubbles) {
       let view = this.#bubbles.get(bubble.id);
       if (!view) {
-        view = new BubbleView(bubble.kind, this.#engine.config.bonus.radius, this.#light(COLORS.bonus, 190, 0.35));
+        view = new BubbleView(bubble.kind, this.#engine.config.effect.radius, this.#light(bubbleColor(bubble.kind), 190, 0.35));
         this.#bubbles.set(bubble.id, view);
         this.#bubbleLayer.addChild(view.view);
       }
@@ -327,7 +331,7 @@ class PaddleView {
   }
 
   draw(player: Player, color: number, alpha: number, seconds: number, time: number): void {
-    const { paddle, bonuses } = player;
+    const { paddle, effects } = player;
     this.#width = paddle.width;
     this.view.visible = player.inGame;
     this.view.position.set(lerp(paddle.prevX, paddle.x, alpha), lerp(paddle.prevY, paddle.y, alpha));
@@ -352,7 +356,7 @@ class PaddleView {
     // The glow's spread stays the same; only the bar inside it is stretched.
     this.#glow.width = paddle.width + PADDLE_GLOW * 2;
     this.#drawBody(isSwinging || blink > 0.5 ? 0xffffff : color, color, count, lit, isSwinging);
-    if (bonuses.long) this.#dimEnds(1 - expiryBlink(bonuses.long.ticksLeft / this.#config.simulation.tickRate));
+    if (effects.long) this.#dimEnds(1 - expiryBlink(effects.long.ticksLeft / this.#config.simulation.tickRate));
   }
 
   #lights(softTouches: number): { count: number; lit: number } {
@@ -423,7 +427,7 @@ class PaddleView {
   }
 }
 
-const BONUS_ICONS: Record<BonusKind, (graphics: Graphics, r: number) => Graphics> = {
+const EFFECT_ICONS: Record<EffectKind, (graphics: Graphics, r: number) => Graphics> = {
   // A ball bouncing on a line.
   floor: (g, r) => g.roundRect(-r, 0.62 * r, 2 * r, 0.26 * r, 2).circle(0, -0.2 * r, 0.34 * r),
   // A bar being pulled apart.
@@ -432,18 +436,38 @@ const BONUS_ICONS: Record<BonusKind, (graphics: Graphics, r: number) => Graphics
       .roundRect(-0.5 * r, -0.16 * r, r, 0.32 * r, 2)
       .poly([-1.15 * r, 0, -0.65 * r, -0.45 * r, -0.65 * r, 0.45 * r])
       .poly([1.15 * r, 0, 0.65 * r, -0.45 * r, 0.65 * r, 0.45 * r]),
+  // A bar being squeezed together.
+  short: (g, r) =>
+    g
+      .roundRect(-0.28 * r, -0.16 * r, 0.56 * r, 0.32 * r, 2)
+      .poly([-0.42 * r, 0, -1.0 * r, -0.45 * r, -1.0 * r, 0.45 * r])
+      .poly([0.42 * r, 0, 1.0 * r, -0.45 * r, 1.0 * r, 0.45 * r]),
 };
+
+/** Makes a harmful bubble look like a mine, so that telling it apart doesn't depend on colour. */
+function drawSpikes(radius: number, color: number): Graphics {
+  const graphics = new Graphics();
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    const point = (turn: number, distance: number) => [Math.cos(angle + turn) * distance, Math.sin(angle + turn) * distance];
+    graphics.poly([...point(-0.16, radius + 1), ...point(0, radius + 13), ...point(0.16, radius + 1)]);
+  }
+  return graphics.fill(color);
+}
 
 class BubbleView {
   readonly view = new Container();
   readonly #ring = new Graphics();
   readonly #radius: number;
+  readonly #color: number;
 
-  constructor(kind: BonusKind, radius: number, glow: Sprite) {
+  constructor(kind: EffectKind, radius: number, glow: Sprite) {
     this.#radius = radius;
+    this.#color = bubbleColor(kind);
     const r = radius * 0.52;
-    const icon = BONUS_ICONS[kind](new Graphics(), r).fill(COLORS.bonus);
+    const icon = EFFECT_ICONS[kind](new Graphics(), r).fill(this.#color);
     this.view.addChild(glow, this.#ring, icon);
+    if (isHarmful(kind)) this.view.addChild(drawSpikes(radius, this.#color));
   }
 
   draw(bubble: Bubble, tickRate: number, time: number): void {
@@ -459,10 +483,10 @@ class BubbleView {
     this.#ring
       .clear()
       .circle(0, 0, r)
-      .fill({ color: COLORS.bonus, alpha: 0.12 })
-      .stroke({ width: 2, color: COLORS.bonus, alpha: 0.35 })
+      .fill({ color: this.#color, alpha: 0.12 })
+      .stroke({ width: 2, color: this.#color, alpha: 0.35 })
       .moveTo(0, -r)
       .arc(0, 0, r, -Math.PI / 2, end)
-      .stroke({ width: 4, color: COLORS.bonus });
+      .stroke({ width: 4, color: this.#color });
   }
 }

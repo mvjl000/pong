@@ -5,7 +5,8 @@
   --muted: #8f9dbf;
   --light: #e6edff;
   --ball: #ffd166;
-  --bonus: #ff6b35;
+  --effect: #ff6b35;
+  --harm: #ff2d4f;
   color-scheme: dark;
   font-family: 'Oxanium Variable', system-ui, sans-serif;
   font-size: 16px;
@@ -187,6 +188,12 @@ button:disabled {
 .move .paddle.long {
   width: 60%;
 }
+.move .paddle.short {
+  width: 20%;
+}
+.move .paddle.long.short {
+  width: 30%;
+}
 .move .label {
   position: absolute;
   bottom: 0.8rem;
@@ -230,25 +237,33 @@ button:disabled {
 .pad.urgent.touched {
   background: #fff;
 }
-.bonuses {
+.pad:has(.effects) {
+  /* Keeps the text clear of the timers below it. */
+  padding-bottom: calc(var(--timers) * 1.6rem);
+}
+.effects {
   position: absolute;
   inset: auto 0 0;
   display: grid;
   gap: 1px;
 }
-.bonus {
+.effect {
   position: relative;
-  padding: 0.15rem;
+  height: 1.5rem;
   font-size: 0.9rem;
+  line-height: 1.5rem;
   font-variant-numeric: tabular-nums;
 }
-.action .bonus span {
+.action .effect span {
   color: var(--light);
+}
+.effect.harmful {
+  --effect: var(--harm);
 }
 .fill {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--bonus) 50%, var(--ground));
+  background: color-mix(in srgb, var(--effect) 50%, var(--ground));
   transform-origin: left;
 }
 

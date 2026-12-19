@@ -44,7 +44,7 @@ export interface GameConfig {
     height: number;
     maxSpeed: number;
     maxAngularSpeed: number;
-    /** How fast its length changes when a bonus starts or ends, in units per second. */
+    /** How fast its length changes when an effect starts or ends, in units per second. */
     resizeSpeed: number;
     /** How tightly the paddle follows its target, per second. Higher is snappier. */
     followRate: number;
@@ -82,7 +82,7 @@ export interface GameConfig {
     recovery: number;
     ghostSeconds: number;
   };
-  bonus: {
+  effect: {
     radius: number;
     firstSpawnSeconds: [min: number, max: number];
     spawnSeconds: [min: number, max: number];
@@ -99,6 +99,9 @@ export interface GameConfig {
     /** How long the paddle stays longer, and by how much. */
     longPaddleSeconds: number;
     longPaddleFactor: number;
+    /** The same for the effect that makes it shorter. */
+    shortPaddleSeconds: number;
+    shortPaddleFactor: number;
   };
   versus: {
     /** Points needed to win a match. */
@@ -158,7 +161,7 @@ export function createGameConfig(): GameConfig {
       cooldown: 0.04,
     },
     antiStall: { burst: 7, recovery: 3, ghostSeconds: 0.5 },
-    bonus: {
+    effect: {
       radius: 34,
       firstSpawnSeconds: [4, 6],
       spawnSeconds: [7, 11],
@@ -170,6 +173,8 @@ export function createGameConfig(): GameConfig {
       floorSeconds: 5,
       longPaddleSeconds: 10,
       longPaddleFactor: 1.5,
+      shortPaddleSeconds: 10,
+      shortPaddleFactor: 0.5,
     },
     versus: { pointsToWin: 5, breakSeconds: 2 },
   };

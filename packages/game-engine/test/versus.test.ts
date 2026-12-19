@@ -113,8 +113,8 @@ describe('match', () => {
     game.ball.lastHitBy = 'p2';
     game.engine.state.bubbles.push({ id: 9, kind: 'floor', x: 500, y: 300, ageTicks: 0, lifeTicks: 999 });
     game.seconds(0.2);
-    expect(game.rival.bonuses.floor).toBeDefined();
-    expect(game.player.bonuses).toEqual({});
+    expect(game.rival.effects.floor).toBeDefined();
+    expect(game.player.effects).toEqual({});
 
     game.placeBall(1300, 800, 0, 600).seconds(0.3);
     expect(game.ball.vy).toBeLessThan(0);
@@ -126,20 +126,20 @@ describe('match', () => {
   it('keeps the floor solid right up to the middle', () => {
     for (const [x, bounces] of [[799, false], [801, true]] as const) {
       const game = match();
-      game.rival.bonuses.floor = { ticksLeft: 999, totalTicks: 999 };
+      game.rival.effects.floor = { ticksLeft: 999, totalTicks: 999 };
       game.placeBall(x, 800, 0, 600).seconds(0.3);
       expect(game.count('ball-lost')).toBe(bounces ? 0 : 1);
     }
   });
 
-  it('does not run a bonus down between points', () => {
+  it('does not run an effect down between points', () => {
     const game = match();
-    game.player.bonuses.floor = { ticksLeft: 900, totalTicks: 1200 };
+    game.player.effects.floor = { ticksLeft: 900, totalTicks: 1200 };
     drop(game, 1300);
-    const left = game.player.bonuses.floor!.ticksLeft;
+    const left = game.player.effects.floor!.ticksLeft;
     game.seconds(1);
     expect(phase(game)).toBe('countdown');
-    expect(game.player.bonuses.floor!.ticksLeft).toBe(left);
+    expect(game.player.effects.floor!.ticksLeft).toBe(left);
   });
 
   it('pauses when either player drops out, until both are back', () => {

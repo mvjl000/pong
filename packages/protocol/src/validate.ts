@@ -1,7 +1,7 @@
 import {
   ACTIONS,
   type ActionName,
-  type BonusState,
+  type EffectState,
   type ClientMessage,
   type GameMode,
   type GamePhase,
@@ -51,21 +51,21 @@ function toPlayerMessage(m: Fields): PlayerMessage | null {
   }
 }
 
-function toBonuses(value: unknown): BonusState[] | null {
+function toEffects(value: unknown): EffectState[] | null {
   if (!Array.isArray(value)) return null;
-  const bonuses: BonusState[] = [];
+  const effects: EffectState[] = [];
   for (const item of value as (Fields | null)[]) {
     if (!isId(item?.kind) || !isNumber(item.remaining) || !isNumber(item.duration)) return null;
-    bonuses.push({ kind: item.kind, remaining: item.remaining, duration: item.duration });
+    effects.push({ kind: item.kind, remaining: item.remaining, duration: item.duration });
   }
-  return bonuses;
+  return effects;
 }
 
 function toStateMessage(value: unknown): StateMessage | null {
   if (typeof value !== 'object' || value === null) return null;
   const m = value as Fields;
   const score = m.score as Fields | null | undefined;
-  const bonuses = toBonuses(m.bonuses);
+  const effects = toEffects(m.effects);
   return m.t === 'state' &&
     isOneOf(PHASES, m.phase) &&
     isOneOf(MODES, m.mode) &&
@@ -77,7 +77,7 @@ function toStateMessage(value: unknown): StateMessage | null {
     (m.winner === null || isOneOf(SIDES, m.winner)) &&
     isNumber(m.time) &&
     typeof m.lastChance === 'boolean' &&
-    bonuses
+    effects
     ? {
         t: 'state',
         phase: m.phase,
@@ -89,7 +89,7 @@ function toStateMessage(value: unknown): StateMessage | null {
         winner: m.winner,
         time: m.time,
         lastChance: m.lastChance,
-        bonuses,
+        effects,
       }
     : null;
 }

@@ -39,7 +39,7 @@ export interface Strike {
 }
 
 export interface Paddle {
-  /** Current length; a bonus changes it. */
+  /** Current length; an effect changes it. */
   width: number;
   x: number;
   y: number;
@@ -83,17 +83,18 @@ export interface Paddle {
 /**
  * `floor`: the open bottom turns solid below the owner's part of the arena.
  * `long`: the owner's paddle is longer.
+ * `short`: the owner's paddle is shorter, so this is one to avoid.
  */
-export type BonusKind = 'floor' | 'long';
+export type EffectKind = 'floor' | 'long' | 'short';
 
-export interface ActiveBonus {
+export interface ActiveEffect {
   ticksLeft: number;
   totalTicks: number;
 }
 
 export interface Bubble {
   id: number;
-  kind: BonusKind;
+  kind: EffectKind;
   x: number;
   y: number;
   ageTicks: number;
@@ -110,8 +111,8 @@ export interface Player {
   zone: Zone;
   score: number;
   paddle: Paddle;
-  /** Bonuses working for this player right now; different kinds can overlap. */
-  bonuses: Partial<Record<BonusKind, ActiveBonus>>;
+  /** Effects working for this player right now; different kinds can overlap. */
+  effects: Partial<Record<EffectKind, ActiveEffect>>;
 }
 
 export type PauseReason = 'player' | 'connection';
@@ -159,6 +160,6 @@ export type GameEvent =
   /** `floorOf` names the player whose solid floor it was, if it was one. */
   | { type: 'wall-hit'; x: number; y: number; nx: number; ny: number; speed: number; floorOf: PlayerId | null }
   | { type: 'ball-lost'; player: PlayerId; x: number }
-  | { type: 'bonus-spawned'; bubble: Bubble }
-  | { type: 'bonus-collected'; player: PlayerId; bubble: Bubble }
-  | { type: 'bonus-expired'; player: PlayerId; kind: BonusKind };
+  | { type: 'effect-spawned'; bubble: Bubble }
+  | { type: 'effect-collected'; player: PlayerId; bubble: Bubble }
+  | { type: 'effect-expired'; player: PlayerId; kind: EffectKind };

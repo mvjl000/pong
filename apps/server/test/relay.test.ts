@@ -90,7 +90,7 @@ describe('relay over real sockets', () => {
     const state: StateMessage = {
       t: 'state', phase: 'playing', mode: 'versus', inGame: true, rival: 'lost', score: { you: 2, rival: 1 },
       lastPoint: 'you', winner: null, time: 10, lastChance: true, 
-      bonuses: [{ kind: 'floor', remaining: 1200, duration: 5000 }, { kind: 'long', remaining: 9000, duration: 10000 }],
+      effects: [{ kind: 'floor', remaining: 1200, duration: 5000 }, { kind: 'long', remaining: 9000, duration: 10000 }],
     };
     await host.send({ t: 'to-player', player: 'p1', message: state });
     expect(await phone.next('state')).toEqual(state);
@@ -110,12 +110,12 @@ describe('relay over real sockets', () => {
     const phone = await new Client(port).send({ t: 'controller.hello', session });
     await phone.next('controller.welcome');
     await phone.send('garbage');
-    await host.send(JSON.stringify({ t: 'to-player', player: 'p1', message: { t: 'state', bonuses: [null] } }));
+    await host.send(JSON.stringify({ t: 'to-player', player: 'p1', message: { t: 'state', effects: [null] } }));
     await phone.send({
       t: 'to-player', player: 'p1',
       message: {
         t: 'state', phase: 'gameover', mode: 'solo', inGame: true, rival: 'open', score: { you: 0, rival: 0 },
-        lastPoint: null, winner: null, time: 0, lastChance: false, bonuses: [],
+        lastPoint: null, winner: null, time: 0, lastChance: false, effects: [],
       },
     });
     await phone.send({ t: 'action', name: 'swing' });

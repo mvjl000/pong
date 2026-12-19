@@ -1,6 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
 
-interface Effect {
+interface Flash {
   age: number;
   life: number;
   draw(graphics: Graphics, progress: number): void;
@@ -9,10 +9,10 @@ interface Effect {
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 /** Short-lived feedback: rings, sparks and wall flashes. */
-export class Effects {
+export class Flashes {
   readonly view = new Container();
   readonly #graphics = new Graphics();
-  #effects: Effect[] = [];
+  #flashes: Flash[] = [];
 
   constructor() {
     this.#graphics.blendMode = 'add';
@@ -55,20 +55,20 @@ export class Effects {
   }
 
   clear(): void {
-    this.#effects = [];
+    this.#flashes = [];
   }
 
   draw(seconds: number): void {
     this.#graphics.clear();
-    this.#effects = this.#effects.filter((effect) => {
-      effect.age += seconds;
-      if (effect.age >= effect.life) return false;
-      effect.draw(this.#graphics, effect.age / effect.life);
+    this.#flashes = this.#flashes.filter((flash) => {
+      flash.age += seconds;
+      if (flash.age >= flash.life) return false;
+      flash.draw(this.#graphics, flash.age / flash.life);
       return true;
     });
   }
 
-  #add(life: number, draw: Effect['draw']): void {
-    this.#effects.push({ age: 0, life, draw });
+  #add(life: number, draw: Flash['draw']): void {
+    this.#flashes.push({ age: 0, life, draw });
   }
 }

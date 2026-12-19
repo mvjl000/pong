@@ -6,7 +6,7 @@ export const SOUND = {
   wallHit: 0.45,
   paddleBreak: 0.6,
   ballLost: 0.7,
-  bonusCollected: 0.6,
+  effectCollected: 0.6,
   /** The same sound never repeats faster than this, so a trapped ball doesn't buzz. */
   minGapMs: 45,
 };

@@ -5,7 +5,6 @@
   --muted: #8f9dbf;
   --light: #e6edff;
   --ball: #ffd166;
-  --bonus: #ff6b35;
   color-scheme: dark;
   font-family: 'Oxanium Variable', system-ui, sans-serif;
   font-size: clamp(14px, 1.15vw, 20px);

@@ -8,7 +8,7 @@ import {
   moveBall,
   yieldToBall,
 } from './ball.ts';
-import { BONUS_KINDS, BONUS_SECONDS } from './bonuses.ts';
+import { EFFECT_KINDS, EFFECT_SECONDS, paddleLength } from './effects.ts';
 import { distanceToSegment } from './geometry.ts';
 import { createPaddle, moveTarget, stepPaddle } from './paddle.ts';
 import type {
@@ -83,7 +83,7 @@ export class GameEngine {
         zone,
         score: 0,
         paddle: createPaddle(config.paddle, zone),
-        bonuses: {},
+        effects: {},
       })),
       bubbles: [],
     };
@@ -140,7 +140,7 @@ export class GameEngine {
     this.#reset();
     this.#serveCount = this.#random() < 0.5 ? 0 : 1;
     state.ball = this.#serve();
-    this.#ticksToSpawn = this.#ticksBetween(this.config.bonus.firstSpawnSeconds);
+    this.#ticksToSpawn = this.#ticksBetween(this.config.effect.firstSpawnSeconds);
     this.#beginCountdown(this.config.simulation.countdownSeconds);
     return true;
   }
@@ -204,7 +204,7 @@ export class GameEngine {
     state.bubbles = [];
     for (const player of state.players) {
       player.score = 0;
-      player.bonuses = {};
+      player.effects = {};
       player.paddle.width = this.config.paddle.width;
       player.paddle.contactHeat = player.paddle.ghost = 0;
       player.paddle.broken = false;
@@ -265,15 +265,14 @@ export class GameEngine {
   step(): void {
     const { state } = this;
     if (state.phase === 'paused') return;
-    for (const { paddle, zone, bonuses } of this.participants) {
-      const length = this.config.paddle.width * (bonuses.long ? this.config.bonus.longPaddleFactor : 1);
-      stepPaddle(this.config.paddle, zone, paddle, length, this.#dt);
+    for (const { paddle, zone, effects } of this.participants) {
+      stepPaddle(this.config.paddle, zone, paddle, paddleLength(this.config, effects), this.#dt);
     }
     if (state.phase === 'countdown') {
       if (--state.countdownTicks <= 0) this.#enter('playing');
     } else if (state.phase === 'playing') {
       this.#stepBall();
-      this.#stepBonuses();
+      this.#stepEffects();
       state.playTicks++;
       if (state.ball.y - this.config.ball.radius > this.config.arena.height) this.#loseBall();
     }
@@ -341,7 +340,7 @@ export class GameEngine {
     }
 
     const floors = players
-      .filter((p) => p.bonuses.floor)
+      .filter((p) => p.effects.floor)
       .map((p): Floor => ({ owner: p.id, left: p.zone.left, right: p.zone.right }));
     collideWithWalls(config, ball, floors, (contact, floorOf) => {
       // Too late to change a hit once the ball has gone on to something else.
@@ -372,58 +371,58 @@ export class GameEngine {
     this.#events.push({ type: 'paddle-broke', player: id, x: paddle.x, y: paddle.y });
   }
 
-  #stepBonuses(): void {
+  #stepEffects(): void {
     const { config, state } = this;
     for (const player of this.participants) {
-      for (const kind of BONUS_KINDS) {
-        const bonus = player.bonuses[kind];
-        if (!bonus || --bonus.ticksLeft > 0) continue;
-        delete player.bonuses[kind];
-        this.#events.push({ type: 'bonus-expired', player: player.id, kind });
+      for (const kind of EFFECT_KINDS) {
+        const effect = player.effects[kind];
+        if (!effect || --effect.ticksLeft > 0) continue;
+        delete player.effects[kind];
+        this.#events.push({ type: 'effect-expired', player: player.id, kind });
       }
     }
 
     const { ball } = state;
     const owner = ball.lastHitBy === null ? undefined : this.player(ball.lastHitBy);
-    const reach = config.ball.radius + config.bonus.radius;
+    const reach = config.ball.radius + config.effect.radius;
     state.bubbles = state.bubbles.filter((bubble) => {
       const distance = distanceToSegment(bubble.x, bubble.y, ball.prevX, ball.prevY, ball.x, ball.y);
       if (owner && distance <= reach) {
         // Collecting the same one again starts its time over.
-        const totalTicks = Math.round(BONUS_SECONDS[bubble.kind](config) * config.simulation.tickRate);
-        owner.bonuses[bubble.kind] = { ticksLeft: totalTicks, totalTicks };
-        this.#events.push({ type: 'bonus-collected', player: owner.id, bubble });
+        const totalTicks = Math.round(EFFECT_SECONDS[bubble.kind](config) * config.simulation.tickRate);
+        owner.effects[bubble.kind] = { ticksLeft: totalTicks, totalTicks };
+        this.#events.push({ type: 'effect-collected', player: owner.id, bubble });
         return false;
       }
       return ++bubble.ageTicks < bubble.lifeTicks;
     });
 
     if (--this.#ticksToSpawn <= 0) {
-      this.#ticksToSpawn = this.#ticksBetween(config.bonus.spawnSeconds);
-      if (state.bubbles.length < config.bonus.maxOnScreen) this.#spawnBubble();
+      this.#ticksToSpawn = this.#ticksBetween(config.effect.spawnSeconds);
+      if (state.bubbles.length < config.effect.maxOnScreen) this.#spawnBubble();
     }
   }
 
   #spawnBubble(): void {
-    const { arena, bonus, simulation } = this.config;
+    const { arena, effect, simulation } = this.config;
     const { ball, bubbles } = this.state;
     for (let attempt = 0; attempt < 10; attempt++) {
-      const x = this.#between(bonus.margin, arena.width - bonus.margin);
-      const y = this.#between(bonus.margin, arena.height * bonus.zoneHeight);
+      const x = this.#between(effect.margin, arena.width - effect.margin);
+      const y = this.#between(effect.margin, arena.height * effect.zoneHeight);
       const isClear =
-        Math.hypot(x - ball.x, y - ball.y) >= bonus.clearance &&
-        bubbles.every((b) => Math.hypot(x - b.x, y - b.y) >= bonus.radius * 3);
+        Math.hypot(x - ball.x, y - ball.y) >= effect.clearance &&
+        bubbles.every((b) => Math.hypot(x - b.x, y - b.y) >= effect.radius * 3);
       if (!isClear) continue;
       const bubble = {
         id: this.#nextBubbleId++,
-        kind: BONUS_KINDS[Math.floor(this.#random() * BONUS_KINDS.length)]!,
+        kind: EFFECT_KINDS[Math.floor(this.#random() * EFFECT_KINDS.length)]!,
         x,
         y,
         ageTicks: 0,
-        lifeTicks: Math.round(bonus.lifetimeSeconds * simulation.tickRate),
+        lifeTicks: Math.round(effect.lifetimeSeconds * simulation.tickRate),
       };
       bubbles.push(bubble);
-      this.#events.push({ type: 'bonus-spawned', bubble });
+      this.#events.push({ type: 'effect-spawned', bubble });
       return;
     }
   }

@@ -268,7 +268,7 @@ export class GameHost {
           winner: side(state.winner),
           time: Math.round(survivalSeconds * 1000),
           lastChance: this.#isLastChance(you.id),
-          bonuses: Object.entries(you.bonuses).map(([kind, { ticksLeft, totalTicks }]) => ({
+          effects: Object.entries(you.effects).map(([kind, { ticksLeft, totalTicks }]) => ({
             kind,
             remaining: Math.round((ticksLeft / tickRate) * 1000),
             duration: Math.round((totalTicks / tickRate) * 1000),
@@ -310,7 +310,7 @@ export class GameHost {
     }
     this.#renderer.draw(this.#accumulator / step, elapsed);
 
-    const isNotable = events.some((e) => e.type === 'phase' || e.type.startsWith('bonus-'));
+    const isNotable = events.some((e) => e.type === 'phase' || e.type.startsWith('effect-'));
     const lastChances = this.#seats.map(({ id }) => this.#isLastChance(id)).join();
     const isUrgent = lastChances !== this.#lastChances;
     this.#lastChances = lastChances;

@@ -1,5 +1,6 @@
 import { CONTROLLER_INPUT, playerIdentity, PLAYERS } from '@tiltball/config';
 import { type CSSProperties, useRef, useState } from 'react';
+import type { EffectState } from '@tiltball/protocol';
 import { DragTracker, TapDetector } from '../input/touch.ts';
 import type { Controller, ControllerSnapshot } from '../session/Controller.ts';
 import { padMode } from './padMode.ts';
@@ -21,8 +22,8 @@ export function PlayScreen({ controller, snapshot }: Props) {
   const isVersus = game?.mode === 'versus' && game.inGame;
   const canLeave = game?.inGame && (game.phase === 'paused' || game.phase === 'gameover');
 
-  // The same colours as on the desktop, where a bonus shows its owner in a match.
-  const colors = isVersus ? { '--player': color, '--bonus': color } : { '--player': 'var(--light)' };
+  // The same colours as on the desktop, where an effect shows its owner in a match.
+  const colors = isVersus ? { '--player': color, '--effect': color } : { '--player': 'var(--light)' };
 
   return (
     <div className="play" style={colors as CSSProperties}>
@@ -54,7 +55,7 @@ export function PlayScreen({ controller, snapshot }: Props) {
           Settings
         </button>
       </div>
-      <MovePad controller={controller} isLong={game?.bonuses.some((b) => b.kind === 'long') ?? false} />
+      <MovePad controller={controller} effects={game?.effects ?? []} />
       <ActionPad controller={controller} snapshot={snapshot} isOnline={isOnline} />
       {showSettings && (
         <Settings controller={controller} settings={snapshot.settings} onClose={() => setShowSettings(false)} />
@@ -63,30 +64,34 @@ export function PlayScreen({ controller, snapshot }: Props) {
   );
 }
 
-const BONUS_NAMES: Record<string, string> = { floor: 'Solid floor', long: 'Long paddle' };
+const EFFECTS: Record<string, { name: string; isHarmful?: boolean }> = {
+  floor: { name: 'Solid floor' },
+  long: { name: 'Long paddle' },
+  short: { name: 'Short paddle', isHarmful: true },
+};
 
 /** Counts down on its own between updates from the desktop. */
-function BonusTimer({ controller, kind }: { controller: Controller; kind: string }) {
+function EffectTimer({ controller, kind }: { controller: Controller; kind: string }) {
   const fill = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLSpanElement>(null);
   useFrame(() => {
     const { game, gameAt } = controller.store.get();
-    const bonus = game?.bonuses.find((b) => b.kind === kind);
-    if (!bonus || !fill.current || !text.current) return;
+    const effect = game?.effects.find((b) => b.kind === kind);
+    if (!effect || !fill.current || !text.current) return;
     const elapsed = game?.phase === 'playing' ? performance.now() - gameAt : 0;
-    const remaining = Math.max(0, bonus.remaining - elapsed);
-    fill.current.style.transform = `scaleX(${remaining / bonus.duration})`;
-    text.current.textContent = `${BONUS_NAMES[kind] ?? 'Bonus'} ${(remaining / 1000).toFixed(1)}`;
+    const remaining = Math.max(0, effect.remaining - elapsed);
+    fill.current.style.transform = `scaleX(${remaining / effect.duration})`;
+    text.current.textContent = `${EFFECTS[kind]?.name ?? 'Effect'} ${(remaining / 1000).toFixed(1)}`;
   });
   return (
-    <div className="bonus">
+    <div className={`effect ${EFFECTS[kind]?.isHarmful ? 'harmful' : ''}`}>
       <div ref={fill} className="fill" />
       <span ref={text} />
     </div>
   );
 }
 
-function MovePad({ controller, isLong }: { controller: Controller; isLong: boolean }) {
+function MovePad({ controller, effects }: { controller: Controller; effects: EffectState[] }) {
   const [drag] = useState(() => new DragTracker());
   const [isTouched, setTouched] = useState(false);
   const paddle = useRef<HTMLDivElement>(null);
@@ -112,7 +117,7 @@ function MovePad({ controller, isLong }: { controller: Controller; isLong: boole
 
   return (
     <div ref={pad} className={`pad move ${isTouched ? 'touched' : ''}`}>
-      <div ref={paddle} className={`paddle ${isLong ? 'long' : ''}`} />
+      <div ref={paddle} className={`paddle ${effects.map((e) => e.kind).join(' ')}`} />
       <span className="label">Slide to move</span>
     </div>
   );
@@ -127,7 +132,7 @@ function ActionPad({ controller, snapshot, isOnline }: Props & { isOnline: boole
     touchOnly: snapshot.touchOnly,
     rivalId: PLAYERS.find((p) => p.id !== snapshot.player)!.id,
   });
-  const bonuses = mode.kind === 'swing' ? (snapshot.game?.bonuses ?? []) : [];
+  const effects = mode.kind === 'swing' ? (snapshot.game?.effects ?? []) : [];
 
   const pad = usePad<HTMLDivElement>({
     down: (event) => {
@@ -156,13 +161,13 @@ function ActionPad({ controller, snapshot, isOnline }: Props & { isOnline: boole
   });
 
   return (
-    <div ref={pad} className={`pad action ${mode.kind} ${mode.kind === 'swing' && mode.urgent ? 'urgent' : ''} ${isTouched ? 'touched' : ''}`} role="button">
+    <div ref={pad} className={`pad action ${mode.kind} ${mode.kind === 'swing' && mode.urgent ? 'urgent' : ''} ${isTouched ? 'touched' : ''}`} style={{ '--timers': effects.length } as CSSProperties} role="button">
       <strong>{mode.title}</strong>
       {mode.note && <span>{mode.note}</span>}
-      {bonuses.length > 0 && (
-        <div className="bonuses">
-          {bonuses.map(({ kind }) => (
-            <BonusTimer key={kind} controller={controller} kind={kind} />
+      {effects.length > 0 && (
+        <div className="effects">
+          {effects.map(({ kind }) => (
+            <EffectTimer key={kind} controller={controller} kind={kind} />
           ))}
         </div>
       )}
