@@ -183,6 +183,19 @@ main {
 .lobby.high .qr {
   width: 11rem;
 }
+.controls {
+  margin-top: 1rem;
+}
+.controls strong {
+  color: var(--light);
+}
+kbd {
+  padding: 0 0.4em;
+  font: inherit;
+  color: var(--light);
+  border: 1px solid var(--edge);
+  border-radius: 0.3em;
+}
 .lobby button.primary {
   margin-top: 1rem;
 }

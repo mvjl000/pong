@@ -44,6 +44,12 @@ export function Lobby({ host, snapshot }: { host: GameHost; snapshot: HostSnapsh
               <Seat key={seat.id} seat={seat} />
             ))}
           </ul>
+          {usesMouse && (
+            <p className="controls">
+              Move the mouse to steer. <strong>Click to hit</strong> as the ball lands. Tilt with <kbd>←</kbd>{' '}
+              <kbd>→</kbd> or the wheel. Pause with <kbd>P</kbd>.
+            </p>
+          )}
           {readyCount > 0 && (
             <button className="primary" disabled={!canStart} onClick={() => host.proceed()}>
               {readyCount > 1 ? 'Start match' : 'Play solo'}
