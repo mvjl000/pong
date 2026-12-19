@@ -1,0 +1,257 @@
+:root {
+  --ground: #07090d;
+  --raised: #10151f;
+  --edge: #2a3655;
+  --muted: #8f9dbf;
+  --light: #e6edff;
+  --ball: #ffd166;
+  --boost: #ff6b35;
+  color-scheme: dark;
+  font-family: 'Oxanium Variable', system-ui, sans-serif;
+  font-size: clamp(14px, 1.15vw, 20px);
+  line-height: 1.5;
+  color: var(--light);
+  background: var(--ground);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+}
+
+.app {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100vh;
+  padding: 0 1.5rem 1rem;
+}
+
+.hide-cursor {
+  cursor: none;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 3rem;
+  color: var(--muted);
+}
+
+.wordmark {
+  font-weight: 700;
+  color: var(--light);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--edge);
+}
+.dot.ready {
+  background: #6fe3a5;
+}
+.dot.calibrating {
+  background: var(--ball);
+}
+.dot.lost {
+  background: #ff5470;
+}
+
+main {
+  position: relative;
+  min-height: 0;
+}
+
+.stage,
+.overlay,
+.timer {
+  position: absolute;
+  inset: 0;
+}
+
+.timer {
+  display: grid;
+  place-items: center;
+  font-size: min(20vw, 34vh);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  /* Present at a glance, but never competing with the ball. */
+  color: #1b2437;
+  user-select: none;
+}
+
+.overlay {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  pointer-events: none;
+}
+.overlay > * {
+  pointer-events: auto;
+}
+
+.panel {
+  max-width: 30rem;
+  padding: 2rem 2.4rem;
+  text-align: center;
+  background: rgb(16 21 31 / 0.94);
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+}
+/* Leaves the lower arena free, so the paddle can be tried out. */
+.panel.high {
+  align-self: start;
+  margin-top: 14vh;
+  padding-block: 1.4rem;
+}
+.panel h1 {
+  font-size: 1.7rem;
+  line-height: 1.2;
+  font-weight: 650;
+  text-wrap: balance;
+}
+.panel p {
+  margin-top: 0.6rem;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.panel .result {
+  margin: 0.2rem 0 0;
+  font-size: 5rem;
+  line-height: 1.1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ball);
+}
+
+.pairing {
+  max-width: 46rem;
+  text-align: left;
+}
+.pairing-main {
+  display: flex;
+  gap: 2rem;
+  align-items: center;
+}
+.pairing .url {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.warning {
+  color: var(--ball) !important;
+}
+
+.qr {
+  flex: none;
+  width: 15rem;
+  background: #f4f7ff;
+  border-radius: 0.4rem;
+}
+.certificate .qr {
+  width: 9rem;
+}
+
+details {
+  margin-top: 1.6rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--edge);
+}
+summary {
+  cursor: pointer;
+}
+.certificate {
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+  margin-top: 1rem;
+  color: var(--muted);
+}
+.certificate ol {
+  padding-left: 1.2rem;
+}
+
+button {
+  margin-top: 1.4rem;
+  padding: 0.65rem 1.6rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--light);
+  background: transparent;
+  border: 1px solid var(--edge);
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+button:hover {
+  border-color: var(--muted);
+}
+button.primary {
+  color: var(--ground);
+  background: var(--light);
+  border-color: var(--light);
+}
+button.primary:hover {
+  background: #fff;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+button.link {
+  padding: 0;
+  font-weight: 400;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  border: 0;
+}
+button.link:hover {
+  color: var(--light);
+}
+header button.link {
+  margin: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--ball);
+  outline-offset: 3px;
+}
+
+.actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.8rem;
+}
+
+.countdown {
+  font-size: min(26vw, 46vh);
+  line-height: 1;
+  font-weight: 700;
+  animation: count 1s ease-out both;
+}
+@keyframes count {
+  from {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+  to {
+    transform: scale(0.9);
+    opacity: 0.15;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .countdown {
+    animation: none;
+  }
+}

@@ -1,0 +1,127 @@
+# Tiltball
+
+A ball-and-paddle arcade game for the desktop browser, played with a phone. Slide your left
+thumb to move the paddle, tilt the phone to turn it, and tap with your right thumb to use a
+boost. Keep the ball from falling out of the open bottom for as long as you can.
+
+## Run it
+
+You need Node 22.18 or newer, pnpm, and `openssl` (macOS and most Linux systems include it).
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm dev
+```
+
+Open <http://localhost:8080> on the computer and scan the QR code with the phone. Both have to
+be on the same network. To try the game without a phone, choose mouse and keyboard below the
+code: mouse to move, A and D or the wheel to turn, click to boost, Space to start, P to pause.
+
+For a faster production build, run `pnpm build` once and then `pnpm start`.
+
+## Set up an iPhone
+
+Safari shares motion data only over trusted HTTPS. The server creates its own certificate in
+`.certs/` on first start, and each phone has to trust it once:
+
+1. On the pairing screen, open **First time with this phone?** and scan the second code. Open it
+   in Safari and allow the download.
+2. Go to Settings → **Profile Downloaded** → Install.
+3. Go to Settings → General → About → **Certificate Trust Settings** and switch on
+   *Tiltball local development CA*.
+4. Scan the main code, turn the phone sideways, allow motion access and calibrate.
+
+The private key never leaves `.certs/` (ignored by git), and the certificate is valid only for
+private network addresses, so it cannot be used to impersonate a website. To undo the setup,
+delete the profile under Settings → General → VPN & Device Management.
+
+**Without installing a certificate:** point any HTTPS tunnel at port 8080 and pass its address.
+Input then travels through the internet, which adds delay.
+
+```bash
+PUBLIC_URL=https://your-tunnel.example.com pnpm dev
+```
+
+### If something doesn't work
+
+| Problem | Try |
+| --- | --- |
+| The page doesn't load on the phone | Allow incoming connections for Node in the computer's firewall. Guest Wi-Fi often blocks devices from reaching each other. |
+| The address in the QR code is wrong | `LAN_IP=192.168.1.20 pnpm dev` |
+| Safari warns about the certificate | Step 3 above is separate from installing the profile and easy to miss. |
+| Motion access was refused | Close Safari completely, then scan again. Or choose to play with touch only. |
+| The screen doesn't turn | Switch off rotation lock in Control Centre. |
+| A port is taken | `PORT=9000 HTTPS_PORT=9443 pnpm dev` |
+
+### Checks that need a real phone
+
+The iOS Simulator has no motion sensor, so verify these by hand after changing input code:
+
+- Raising the right side turns the paddle counterclockwise, in both landscape directions.
+- Tilting the phone towards or away from you does not turn the paddle.
+- The paddle is steady while the phone is held still, and follows quick tilts without lag.
+- Moving, tilting and boosting work at the same time.
+- Locking the phone pauses the game, and unlocking it reconnects.
+
+## How it fits together
+
+```
+phone ──input──▶ server (relay) ──▶ desktop: engine → renderer, HUD
+phone ◀──state── server (relay) ◀── desktop
+```
+
+| Path | Purpose |
+| --- | --- |
+| `apps/game` | Desktop app. `GameHost` runs the loop and connects engine, network and renderer. |
+| `apps/controller` | Phone app: touch, tilt, calibration, input sending. |
+| `apps/server` | Sessions, message relay, HTTPS certificates. Serves both apps. Holds no game state. |
+| `packages/game-engine` | Rules and physics. No DOM, rendering, network or clock. |
+| `packages/protocol` | Message types, and validation of everything clients send. |
+| `packages/client` | Browser code both apps share: reconnecting socket, small store. |
+| `packages/config` | All constants. |
+
+- **The desktop decides everything.** The phone sends input only, as running totals with sequence
+  numbers. A late or lost message therefore never loses movement or makes the paddle jump.
+- **Physics runs at a fixed 240 steps per second**, independent of the frame rate. The ball is
+  swept through the paddle's moving frame, so neither can pass through the other.
+- **React never sees a physics step.** PixiJS draws from engine state; React gets a snapshot about
+  ten times a second.
+
+## Tuning
+
+Constants are in `packages/config/src/game.ts` (physics, bonuses) and `controller.ts` (touch, tilt).
+The engine reads them live, so you can also experiment in the browser console while playing:
+
+```js
+tiltball.config.ball.gravity = 400
+tiltball.config.hit.momentumTransfer = 0.5
+```
+
+Players can change move speed, tilt strength and the steepest paddle angle on the phone.
+
+Three values shape the game beyond the basics. Set the first two to 0 to switch them off:
+
+- `ball.gravity`: a gentle pull downwards, so the ball never drifts sideways forever.
+- `hit.crown`: the paddle acts slightly convex, so a motionless paddle can't juggle the ball forever.
+- `antiStall`: a ball trapped against a wall slips through the paddle after a moment.
+
+## Extending
+
+**Another bonus:** add its name to `BonusKind` in `types.ts` and describe its effect in `bonuses.ts`
+of the engine. Effects adjust how the paddle hits; the physics code stays as it is. The desktop and
+phone apps still need a look and a label for it.
+
+**Two players:** the engine already takes a list of players, each with a paddle, bonus, connection
+state and movement zone. Still to do: raise `playersPerSession` in `apps/server/src/index.ts`,
+handle more than `p1` in `GameHost`, and decide the rules for winning.
+
+## Tests
+
+```bash
+pnpm check
+```
+
+This runs the type checks, the tests and the build. `pnpm test:watch` reruns tests as you edit.
