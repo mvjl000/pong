@@ -7,7 +7,7 @@ export type PlayerId = string;
 export type GamePhase = 'waiting' | 'ready' | 'countdown' | 'playing' | 'paused' | 'gameover';
 
 /** Actions name their intent, so one that arrives late cannot trigger something else. */
-export const ACTIONS = ['start', 'resume', 'restart', 'pause', 'lobby', 'boost'] as const;
+export const ACTIONS = ['start', 'resume', 'restart', 'pause', 'lobby', 'swing'] as const;
 export type ActionName = (typeof ACTIONS)[number];
 
 // ---- Phone → desktop -------------------------------------------------------
@@ -59,8 +59,9 @@ export interface StateMessage {
   winner: Side | null;
   /** Survival time in milliseconds. */
   time: number;
-  /** Bonus held by the player, ready to activate. */
-  stored: string | null;
+  /** The paddle gives way at the next soft touch. */
+  lastChance: boolean;
+  /** The bonus working for the player right now. */
   active: string | null;
   /** Milliseconds of the active bonus left, and its full duration. */
   remaining: number;

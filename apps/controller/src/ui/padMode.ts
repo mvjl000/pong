@@ -4,8 +4,8 @@ import type { ActionName, StateMessage } from '@tiltball/protocol';
 /** What the right-hand pad shows, and what tapping it does. */
 export type PadMode =
   | { kind: 'action'; name: ActionName; title: string; note?: string }
-  | { kind: 'boost-ready' }
-  | { kind: 'boost-active' }
+  /** Pressing hits the ball; a press counts, not a tap, because timing is everything. */
+  | { kind: 'swing'; title: string; note: string; urgent: boolean }
   | { kind: 'idle'; title: string; note?: string };
 
 export function padMode(
@@ -29,11 +29,10 @@ export function padMode(
         : { kind: 'action', name: 'start', title: 'Play solo', note: 'or wait for a second player to scan' };
     case 'countdown':
       if (game.lastPoint) return { kind: 'idle', title: game.lastPoint === 'you' ? 'Your point' : `${rival}’s point` };
-      return { kind: 'idle', title: 'Get ready' };
+      return { kind: 'idle', title: 'Get ready', note: 'Tap here just as the ball lands' };
     case 'playing':
-      if (game.active) return { kind: 'boost-active' };
-      if (game.stored) return { kind: 'boost-ready' };
-      return { kind: 'idle', title: 'No boost', note: touchOnly ? 'Drag to turn' : 'Hit the ball into a bubble' };
+      if (game.lastChance) return { kind: 'swing', title: 'Hit now!', note: 'The paddle is about to give way', urgent: true };
+      return { kind: 'swing', urgent: false, title: 'Hit', note: touchOnly ? 'Tap as it lands, drag to turn' : 'Tap as the ball lands' };
     case 'paused':
       return game.mode === 'versus' && game.rival !== 'ready'
         ? { kind: 'idle', title: 'Paused', note: `Waiting for ${rival}` }

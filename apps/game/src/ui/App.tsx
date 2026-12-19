@@ -129,6 +129,9 @@ function Overlay({ host, snapshot }: { host: GameHost; snapshot: HostSnapshot })
           {snapshot.lastPoint && (
             <p style={colorOf(snapshot.lastPoint)}>Point for {playerIdentity(snapshot.lastPoint).name}</p>
           )}
+          {snapshot.gaveWay && (
+            <p className="reason">{playerIdentity(snapshot.gaveWay).name}’s paddle gave way. Tap as the ball lands.</p>
+          )}
         </div>
       );
     case 'playing':
@@ -204,6 +207,12 @@ function GameOver({ host, snapshot }: { host: GameHost; snapshot: HostSnapshot }
           <h1>You lasted</h1>
           <p className="result">{formatTime(snapshot.timeMs)}</p>
         </>
+      )}
+      {snapshot.gaveWay && (
+        <p>
+          {mode === 'versus' ? `${playerIdentity(snapshot.gaveWay).name}’s paddle` : 'The paddle'} gave way. Tap as the
+          ball lands to hit it back.
+        </p>
       )}
       <div className="actions">
         <button className="primary" disabled={!canStart} onClick={() => host.proceed()}>

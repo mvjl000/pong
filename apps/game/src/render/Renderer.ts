@@ -1,4 +1,4 @@
-import { playerIdentity } from '@tiltball/config';
+import { type GameConfig, playerIdentity } from '@tiltball/config';
 import type { Bubble, GameEngine, GameEvent, Player } from '@tiltball/game-engine';
 import { Application, Container, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
 import { Effects } from './Effects.ts';
@@ -7,9 +7,17 @@ import { COLORS } from './theme.ts';
 
 const WALL = 6;
 const PADDLE_GLOW = 60;
+const FLOOR_GLOW = 88;
+/** More soft touches than this can't be shown as separate lights. */
+const MAX_LIGHTS = 8;
+/** Where a paddle breaks, as shares of its width from the left. */
+const CRACKS = [0, 0.27, 0.46, 0.72, 1];
 const TRAIL_SECONDS = 0.16;
 
 const playerColor = (id: string) => Number.parseInt(playerIdentity(id).color.slice(1), 16);
+/** Mixes a colour towards black. */
+const darken = (color: number, strength: number) =>
+  [16, 8, 0].reduce((sum, shift) => sum | (Math.round(((color >> shift) & 255) * strength) << shift), 0);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Draws the engine's state. Reads it, never changes it. */
@@ -25,6 +33,7 @@ export class Renderer {
   readonly #bubbles = new Map<number, BubbleView>();
   readonly #bubbleLayer = new Container();
   readonly #divider = new Graphics();
+  readonly #floors = new Graphics();
   #ballGlow!: Sprite;
   #glow!: Texture;
   #trailPoints: { x: number; y: number; age: number }[] = [];
@@ -55,7 +64,7 @@ export class Renderer {
     const paddleLayer = new Container();
     const paddleGlow = barGlowTexture(config.paddle.width, config.paddle.height, PADDLE_GLOW);
     for (const player of state.players) {
-      const view = new PaddleView(config.paddle.width, config.paddle.height, paddleGlow);
+      const view = new PaddleView(config, paddleGlow);
       this.#paddles.set(player.id, view);
       paddleLayer.addChild(view.view);
     }
@@ -69,6 +78,7 @@ export class Renderer {
     this.#arena.addChild(
       drawWalls(config.arena.width, config.arena.height),
       this.#divider,
+      this.#floors,
       this.#bubbleLayer,
       this.#trail,
       paddleLayer,
@@ -87,30 +97,35 @@ export class Renderer {
   handle(event: GameEvent): void {
     switch (event.type) {
       case 'paddle-hit': {
-        const color = event.boosted ? COLORS.boost : this.#colorOf(event.player);
+        const color = this.#colorOf(event.player);
+        if (!event.timed) {
+          // The fireworks are for good timing; a soft touch only blows out one of the lights.
+          const spot = event.counted && this.#paddles.get(event.player)?.lightPosition(event.softTouches);
+          if (spot) this.#effects.sparks(spot.x, spot.y, 0, 1, color, 5, 50);
+          break;
+        }
         const strength = Math.min(1, event.speed / 1600);
-        this.#effects.ring(event.x, event.y, color, 8, 40 + 90 * strength * (event.boosted ? 1.5 : 1));
-        const count = Math.round((event.boosted ? 16 : 6) * (0.5 + strength));
-        this.#effects.sparks(event.x, event.y, event.nx, event.ny, color, count, 60 + 160 * strength);
+        this.#effects.ring(event.x, event.y, color, 8, 60 + 110 * strength);
+        const count = Math.round(10 * (0.5 + strength));
+        this.#effects.sparks(event.x, event.y, event.nx, event.ny, color, count, 70 + 170 * strength);
         this.#paddles.get(event.player)?.flash();
         break;
       }
+      case 'paddle-broke': {
+        const color = this.#colorOf(event.player);
+        this.#effects.sparks(event.x, event.y, 0, 1, color, 14, 130);
+        this.#effects.sparks(event.x, event.y, 0, -1, color, 6, 70);
+        break;
+      }
       case 'wall-hit':
-        this.#effects.wall(event.x, event.y, event.nx, event.ny, COLORS.light, Math.min(1, event.speed / 1400));
+        this.#effects.wall(event.x, event.y, event.nx, event.ny, event.floorOf ? this.#bonusColor(event.floorOf) : COLORS.light, Math.min(1, event.speed / 1400));
         break;
       case 'bonus-collected': {
         const { x, y } = event.bubble;
-        this.#effects.ring(x, y, COLORS.boost, 34, 120, 0.5);
-        this.#effects.sparks(x, y, 0, -1, COLORS.boost, 8, 110);
-        this.#effects.sparks(x, y, 0, 1, COLORS.boost, 8, 110);
-        break;
-      }
-      case 'bonus-activated':
-      case 'bonus-expired': {
-        const paddle = this.#engine.player(event.player)?.paddle;
-        if (!paddle) break;
-        const isStart = event.type === 'bonus-activated';
-        this.#effects.ring(paddle.x, paddle.y, isStart ? COLORS.boost : COLORS.light, isStart ? 20 : 90, isStart ? 190 : 60, 0.45);
+        const color = this.#bonusColor(event.player);
+        this.#effects.ring(x, y, color, 34, 120, 0.5);
+        this.#effects.sparks(x, y, 0, -1, color, 8, 110);
+        this.#effects.sparks(x, y, 0, 1, color, 8, 110);
         break;
       }
       case 'ball-lost': {
@@ -132,8 +147,9 @@ export class Renderer {
     this.#drawBall(alpha, seconds);
     this.#divider.visible = state.mode === 'versus';
     for (const player of state.players) {
-      this.#paddles.get(player.id)?.draw(player, this.#colorOf(player.id), alpha, seconds, this.#time, this.#engine);
+      this.#paddles.get(player.id)?.draw(player, this.#colorOf(player.id), alpha, seconds, this.#time);
     }
+    this.#drawFloors(state.players);
     this.#drawBubbles(state.bubbles);
     if (state.phase !== 'paused') this.#effects.draw(seconds);
     this.#app.render();
@@ -142,6 +158,36 @@ export class Renderer {
   /** Colours tell two players apart; a single player needs none. */
   #colorOf(player: string): number {
     return this.#engine.state.mode === 'versus' ? playerColor(player) : COLORS.light;
+  }
+
+  /** In a match a bonus takes on its owner's colour. */
+  #bonusColor(player: string): number {
+    return this.#engine.state.mode === 'versus' ? playerColor(player) : COLORS.bonus;
+  }
+
+  /** A solid floor is as plain to see as the walls, and blinks before it goes. */
+  #drawFloors(players: Player[]): void {
+    this.#floors.clear();
+    for (const { id, inGame, zone, activeBonus } of players) {
+      if (!inGame || activeBonus?.kind !== 'floor') continue;
+      const { ticksLeft, totalTicks } = activeBonus;
+      const { tickRate } = this.#engine.config.simulation;
+      const left = ticksLeft / tickRate;
+      // Unrolls from the middle when it starts; it is solid from the first moment.
+      const opening = Math.min(1, (totalTicks - ticksLeft) / tickRate / 0.2);
+      const blink = left < 1.5 ? 0.6 + 0.4 * Math.cos(left * 14) : 1;
+      const half = ((zone.right - zone.left) / 2) * opening;
+      const middle = (zone.left + zone.right) / 2;
+      const color = this.#bonusColor(id);
+      // Light rising off the floor, in strips too thin to tell apart.
+      for (let i = 0; i < FLOOR_GLOW / 4; i++) {
+        const strength = 1 - (i * 4) / FLOOR_GLOW;
+        this.#floors
+          .rect(middle - half, zone.bottom - 4 * (i + 1), half * 2, 4)
+          .fill({ color, alpha: 0.35 * strength ** 2 * blink });
+      }
+      this.#floors.rect(middle - half, zone.bottom - 2, half * 2, WALL + 2).fill({ color, alpha: blink });
+    }
   }
 
   #fit(): void {
@@ -166,10 +212,8 @@ export class Renderer {
     const y = lerp(ball.prevY, ball.y, alpha);
     this.#ball.position.set(x, y);
 
-    const heat = Math.hypot(ball.vx, ball.vy) > this.#engine.config.hit.maxExitSpeed * 0.9;
     // In a match the ball shows who hit it last, and so who would collect a bubble.
-    const owned = mode === 'versus' && ball.lastHitBy ? playerColor(ball.lastHitBy) : COLORS.ball;
-    const color = heat ? COLORS.boost : owned;
+    const color = mode === 'versus' && ball.lastHitBy ? playerColor(ball.lastHitBy) : COLORS.ball;
     this.#ballGlow.tint = color;
 
     if (phase === 'playing') {
@@ -200,7 +244,7 @@ export class Renderer {
     for (const bubble of bubbles) {
       let view = this.#bubbles.get(bubble.id);
       if (!view) {
-        view = new BubbleView(this.#engine.config.bonus.radius, this.#light(COLORS.boost, 190, 0.35));
+        view = new BubbleView(this.#engine.config.bonus.radius, this.#light(COLORS.bonus, 190, 0.35));
         this.#bubbles.set(bubble.id, view);
         this.#bubbleLayer.addChild(view.view);
       }
@@ -243,18 +287,21 @@ function drawWalls(width: number, height: number): Graphics {
   return graphics.fill(COLORS.faint);
 }
 
-/** The paddle doubles as the boost gauge: a pip when one is stored, a draining bar when active. */
+/**
+ * Shows the soft touches left as lights inside the paddle. Each one puts out a light, a timed hit
+ * brings them all back, and with none left the outline blinks: the next one breaks the paddle.
+ */
 class PaddleView {
   readonly view = new Container();
   readonly #glow: Sprite;
   readonly #body = new Graphics();
-  readonly #width: number;
-  readonly #height: number;
+  readonly #config: GameConfig;
   #flash = 0;
+  #refill = 0;
+  #lit = 0;
 
-  constructor(width: number, height: number, glow: Texture) {
-    this.#width = width;
-    this.#height = height;
+  constructor(config: GameConfig, glow: Texture) {
+    this.#config = config;
     this.#glow = new Sprite(glow);
     this.#glow.anchor.set(0.5);
     this.#glow.blendMode = 'add';
@@ -265,33 +312,92 @@ class PaddleView {
     this.#flash = 1;
   }
 
-  draw(player: Player, color: number, alpha: number, seconds: number, time: number, engine: GameEngine): void {
-    const { paddle, activeBonus, storedBonus } = player;
+  /** Where in the arena the light is that went out with the given soft touch. */
+  lightPosition(softTouch: number): { x: number; y: number } | null {
+    const { count } = this.#lights(softTouch);
+    if (softTouch < 1 || softTouch > count) return null;
+    const offset = this.#config.paddle.width * ((count - softTouch + 0.5) / count - 0.5);
+    const { x, y } = this.view.position;
+    return { x: x + Math.cos(this.view.rotation) * offset, y: y + Math.sin(this.view.rotation) * offset };
+  }
+
+  draw(player: Player, color: number, alpha: number, seconds: number, time: number): void {
+    const { paddle } = player;
     this.view.visible = player.inGame;
     this.view.position.set(lerp(paddle.prevX, paddle.x, alpha), lerp(paddle.prevY, paddle.y, alpha));
     this.view.rotation = lerp(paddle.prevAngle, paddle.angle, alpha);
-    this.view.alpha = paddle.ghost > 0 ? 0.3 : 1;
 
+    const { count, lit } = this.#lights(paddle.softTouches);
+    if (lit > this.#lit) this.#refill = 1;
+    this.#lit = lit;
+    this.#refill = Math.max(0, this.#refill - seconds * 3);
     this.#flash = Math.max(0, this.#flash - seconds * 5);
-    this.#glow.tint = activeBonus ? COLORS.boost : color;
-    this.#glow.alpha = (activeBonus ? 0.95 : 0.35) + this.#flash * 0.5;
 
-    const w = this.#width;
-    const h = this.#height;
-    this.#body.clear().roundRect(-w / 2, -h / 2, w, h, 4);
-    if (activeBonus) {
-      const { config } = engine;
-      const left = activeBonus.ticksLeft / (config.powerBoost.durationSeconds * config.simulation.tickRate);
+    this.#body.clear();
+    this.#glow.visible = !paddle.broken || paddle.ghost <= 0;
+    if (!this.#glow.visible) {
+      this.#drawPieces(color, 1 - paddle.ghost / this.#config.antiStall.ghostSeconds);
+      return;
+    }
+    const isSwinging = paddle.swing > 0;
+    const blink = lit === 0 ? 0.5 + 0.5 * Math.cos(time * 15) : 0;
+    this.#glow.tint = color;
+    this.#glow.alpha = Math.min(1, (isSwinging ? 0.8 : 0.35) + this.#flash * 0.5 + blink * 0.5);
+    this.#drawBody(isSwinging || blink > 0.5 ? 0xffffff : color, color, count, lit, isSwinging);
+  }
+
+  #lights(softTouches: number): { count: number; lit: number } {
+    const max = this.#config.swing.maxSoftTouches;
+    // With too many to tell apart, show a single light that goes out with the last one.
+    if (max > MAX_LIGHTS) return { count: 1, lit: softTouches < max ? 1 : 0 };
+    return { count: max, lit: Math.max(0, max - softTouches) };
+  }
+
+  #drawBody(outline: number, color: number, count: number, lit: number, isSwinging: boolean): void {
+    const { width: w, height: h } = this.#config.paddle;
+    // Always whole and solid: every part of it can hit, lit or not.
+    this.#body
+      .roundRect(-w / 2, -h / 2, w, h, 4)
+      .fill(darken(color, 0.3))
+      .stroke({ width: 3, color: outline, alignment: 1 });
+    const inset = 5;
+    const gap = 4;
+    const size = (w - inset * 2 - gap * (count - 1)) / count;
+    for (let i = 0; i < lit; i++) {
       this.#body
-        .fill({ color, alpha: 0.45 })
-        .roundRect((-w / 2) * left, -h / 2, w * left, h, 4)
-        .fill(COLORS.boost);
-    } else {
-      this.#body.fill(color);
-      if (storedBonus) {
-        const pulse = 0.5 + 0.5 * Math.sin(time * 6);
-        this.#body.roundRect(-24, -h / 2, 48, h, 2).fill({ color: COLORS.boost, alpha: 0.7 + 0.3 * pulse });
-      }
+        .roundRect(-w / 2 + inset + i * (size + gap), -h / 2 + inset, size, h - inset * 2, 1.5)
+        .fill(isSwinging ? 0xffffff : color);
+    }
+    if (this.#refill > 0 && lit > 0) {
+      this.#body.roundRect(-w / 2, -h / 2, w, h, 4).fill({ color: 0xffffff, alpha: this.#refill });
+    }
+  }
+
+  /** @param progress from breaking apart to being whole again, 0..1 */
+  #drawPieces(color: number, progress: number): void {
+    const { width: w, height: h } = this.#config.paddle;
+    const apart = progress < 0.3 ? 1 - (1 - progress / 0.3) ** 3 : Math.min(1, (1 - progress) / 0.3);
+    for (let i = 0; i < CRACKS.length - 1; i++) {
+      const [from, to] = [(CRACKS[i]! - 0.5) * w, (CRACKS[i + 1]! - 0.5) * w];
+      const middle = (from + to) / 2;
+      // Slanted cuts, except at the paddle's own ends.
+      const slantFrom = i === 0 ? 0 : 7;
+      const slantTo = i === CRACKS.length - 2 ? 0 : 7;
+      const turn = (i % 2 ? -0.5 : 0.35) * apart;
+      const [dx, dy] = [(middle / w) * 90 * apart, (14 + (i % 2) * 16) * apart];
+      const corner = (x: number, y: number) => [
+        middle + dx + (x - middle) * Math.cos(turn) - y * Math.sin(turn),
+        dy + (x - middle) * Math.sin(turn) + y * Math.cos(turn),
+      ];
+      this.#body
+        .poly([
+          ...corner(from + slantFrom, -h / 2),
+          ...corner(to + slantTo, -h / 2),
+          ...corner(to - slantTo, h / 2),
+          ...corner(from - slantFrom, h / 2),
+        ])
+        .fill({ color: darken(color, 0.3), alpha: 1 - 0.3 * apart })
+        .stroke({ width: 2.5, color, alignment: 1, alpha: 1 - 0.3 * apart });
     }
   }
 }
@@ -304,10 +410,12 @@ class BubbleView {
   constructor(radius: number, glow: Sprite) {
     this.#radius = radius;
     const r = radius * 0.52;
-    const bolt = new Graphics()
-      .poly([0.25 * r, -r, -0.62 * r, 0.18 * r, -0.05 * r, 0.18 * r, -0.25 * r, r, 0.62 * r, -0.18 * r, 0.05 * r, -0.18 * r])
-      .fill(COLORS.boost);
-    this.view.addChild(glow, this.#ring, bolt);
+    // A ball bouncing on a line: the floor.
+    const icon = new Graphics()
+      .roundRect(-r, 0.62 * r, 2 * r, 0.26 * r, 2)
+      .circle(0, -0.2 * r, 0.34 * r)
+      .fill(COLORS.bonus);
+    this.view.addChild(glow, this.#ring, icon);
   }
 
   draw(bubble: Bubble, tickRate: number, time: number): void {
@@ -323,10 +431,10 @@ class BubbleView {
     this.#ring
       .clear()
       .circle(0, 0, r)
-      .fill({ color: COLORS.boost, alpha: 0.12 })
-      .stroke({ width: 2, color: COLORS.boost, alpha: 0.35 })
+      .fill({ color: COLORS.bonus, alpha: 0.12 })
+      .stroke({ width: 2, color: COLORS.bonus, alpha: 0.35 })
       .moveTo(0, -r)
       .arc(0, 0, r, -Math.PI / 2, end)
-      .stroke({ width: 4, color: COLORS.boost });
+      .stroke({ width: 4, color: COLORS.bonus });
   }
 }

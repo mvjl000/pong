@@ -4,7 +4,7 @@ import { padMode } from '../src/ui/padMode.ts';
 
 const base: StateMessage = {
   t: 'state', phase: 'ready', mode: 'solo', inGame: true, rival: 'open', score: { you: 0, rival: 0 },
-  lastPoint: null, winner: null, time: 12_390, stored: null, active: null, remaining: 0, duration: 5000,
+  lastPoint: null, winner: null, time: 12_390, lastChance: false, active: null, remaining: 0, duration: 5000,
 };
 const mode = (changes: Partial<StateMessage>) =>
   padMode({ ...base, ...changes }, { isOnline: true, touchOnly: false, rivalId: 'p2' });
@@ -17,9 +17,21 @@ describe('padMode', () => {
   });
 
   it('keeps a latecomer waiting, then lets them start the next game', () => {
-    expect(mode({ phase: 'playing', inGame: false, stored: 'power-boost' })).toMatchObject({ kind: 'idle', title: 'Game in progress' });
+    expect(mode({ phase: 'playing', inGame: false, active: 'floor' })).toMatchObject({ kind: 'idle', title: 'Game in progress' });
     expect(mode({ phase: 'paused', inGame: false })).toMatchObject({ kind: 'idle' });
     expect(mode({ phase: 'gameover', inGame: false, rival: 'ready' })).toMatchObject({ name: 'restart', title: 'Start match' });
+  });
+
+  it('is the hit button during play, with or without a bonus', () => {
+    expect(mode({ phase: 'playing' })).toMatchObject({ kind: 'swing' });
+    expect(mode({ phase: 'playing', active: 'floor', remaining: 3000 })).toMatchObject({ kind: 'swing' });
+    expect(mode({ phase: 'countdown' })).toMatchObject({ kind: 'idle' });
+  });
+
+  it('warns while the paddle is about to give way, but only during play', () => {
+    expect(mode({ phase: 'playing' })).toMatchObject({ title: 'Hit', urgent: false });
+    expect(mode({ phase: 'playing', lastChance: true })).toMatchObject({ title: 'Hit now!', urgent: true });
+    expect(mode({ phase: 'paused', lastChance: true })).toMatchObject({ name: 'resume' });
   });
 
   it('only resumes a match when both are back', () => {

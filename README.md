@@ -1,12 +1,19 @@
 # Tiltball
 
 A ball-and-paddle arcade game for the desktop browser, played with one or two phones. Slide your
-left thumb to move the paddle, tilt the phone to turn it, and tap with your right thumb to use a
-boost.
+left thumb to move the paddle, tilt the phone to turn it, and tap with your right thumb just as the
+ball lands to hit it back.
+
+Without a well-timed tap the ball barely bounces. The three lights in the paddle show how many of
+these soft touches it can still take. With none left its outline blinks, and the next one breaks it and
+lets the ball through. A timed hit brings all the lights back. Tapping early and missing costs half a
+second, so hammering doesn't help.
 
 - **Solo:** keep the ball from falling out of the open bottom for as long as you can.
 - **Match:** each player has half of the arena. If the ball falls on your side, the other player
   scores. First to five points wins.
+- **Bonus:** hit the ball into a bubble and your floor turns solid for five seconds. In a match it
+  protects only your own half, and shows your colour.
 
 The mode follows from who has joined. Scan the code to enter the lobby, then start alone, or wait for
 a second player to scan the same code. Someone who joins during a game waits for the next one.
@@ -24,8 +31,8 @@ pnpm dev
 ```
 
 Open <http://localhost:8080> on the computer and scan the QR code with the phone. Both have to
-be on be on the same network. To try the game without a phone, or to play against one, choose mouse and
-keyboard below the code: mouse to move, A and D or the wheel to turn, click to boost, Space to
+be on the same network. To try the game without a phone, or to play against one, choose mouse and
+keyboard below the code: mouse to move, A and D or the wheel to turn, click to hit, Space to
 start, P to pause.
 
 Sound plays on the computer, not on the phones. Browsers keep a page silent until someone clicks it or
@@ -74,7 +81,8 @@ The iOS Simulator has no motion sensor, so verify these by hand after changing i
 - Raising the right side turns the paddle counterclockwise, in both landscape directions.
 - Tilting the phone towards or away from you does not turn the paddle.
 - The paddle is steady while the phone is held still, and follows quick tilts without lag.
-- Moving, tilting and boosting work at the same time.
+- Moving, tilting and hitting work at the same time.
+- Tapping when the ball visibly lands counts as a hit. If taps feel late, raise `swing.lateSeconds`.
 - Locking a phone pauses the game, and unlocking it reconnects.
 - With two phones, each one controls only its own paddle, and input stays smooth on both.
 
@@ -111,22 +119,28 @@ The engine reads them live, so you can also experiment in the browser console wh
 
 ```js
 tiltball.config.ball.gravity = 400
-tiltball.config.hit.momentumTransfer = 0.5
+tiltball.config.swing.earlySeconds = 0.25
 ```
 
 Players can change move speed, tilt strength and the steepest paddle angle on the phone.
 
+Timing is under `swing`: how early and how late a tap may be, what a miss costs, and how many soft
+touches the paddle holds. `timedHit` and `softHit` describe how the ball leaves the paddle with and
+without a tap.
+
 Three values shape the game beyond the basics. Set the first two to 0 to switch them off:
 
 - `ball.gravity`: a gentle pull downwards, so the ball never drifts sideways forever.
-- `hit.crown`: the paddle acts slightly convex, so a motionless paddle can't juggle the ball forever.
+- `contact.crown`: the paddle acts slightly convex, so a motionless paddle can't juggle the ball forever.
 - `antiStall`: a ball trapped against a wall slips through the paddle after a moment.
 
 ## Extending
 
-**Another bonus:** add its name to `BonusKind` in `types.ts` and describe its effect in `bonuses.ts`
-of the engine. Effects adjust how the paddle hits; the physics code stays as it is. The desktop and
-phone apps still need a look and a label for it.
+**Another bonus:** add its name to `BonusKind` in `types.ts` and its duration to `bonuses.ts` in the
+engine. The engine then spawns it, hands it to whoever hit the ball last and counts it down. Give it an
+effect by checking `activeBonus.kind` where it matters, as `#stepBall` does for the solid floor. The
+bubble's icon is in `Renderer.ts` and the label on the phone in `PlayScreen.tsx`; both still assume the
+floor is the only bonus.
 
 **Sounds:** they are generated in `apps/game/src/audio/synth.ts`, without audio files. `SoundEffects.ts`
 decides which game event plays what, and loudness is in `packages/config/src/sound.ts`.

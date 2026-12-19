@@ -36,6 +36,8 @@ export interface HostSnapshot {
   pauseReason: PauseReason | null;
   lastPoint: PlayerId | null;
   winner: PlayerId | null;
+  /** Whose paddle gave way, if that is how the ball was lost last. */
+  gaveWay: PlayerId | null;
   countdown: number;
   timeMs: number;
 }
@@ -65,11 +67,12 @@ export class GameHost {
     pauseReason: null,
     lastPoint: null,
     winner: null,
+    gaveWay: null,
     countdown: 0,
     timeMs: 0,
   });
   readonly #renderer = new Renderer(this.engine);
-  readonly #sounds = new SoundEffects(this.engine.config.arena.width, (sound) => this.store.set({ sound }));
+  readonly #sounds = new SoundEffects(this.engine.config, (sound) => this.store.set({ sound }));
   readonly #socket: ReconnectingSocket;
   readonly #seats = PLAYERS.map(({ id }) => new Seat(id));
   #mouse: MouseInput | null = null;
@@ -78,6 +81,8 @@ export class GameHost {
   #lastUiUpdate = 0;
   #lastStateSent = 0;
   #gameOverAt = 0;
+  /** Who was on their last chance in the previous frame. */
+  #lastChances = '';
 
   constructor() {
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -213,7 +218,7 @@ export class GameHost {
 
   #perform(seat: Seat, action: ActionName): void {
     const { phase } = this.engine.state;
-    if (action === 'boost') this.engine.command(seat.id, { type: 'activate-bonus' });
+    if (action === 'swing') this.engine.command(seat.id, { type: 'swing' });
     else if (action === 'start' && phase === 'ready') this.engine.start();
     else if (action === 'restart' && phase === 'gameover') this.restart();
     // Someone waiting for the next game has no say in this one.
@@ -231,6 +236,11 @@ export class GameHost {
     this.engine.setPlayerStatus(seat.id, { connected: seat.connected, calibrated: seat.calibrated });
     this.#updateUi();
     this.#sendStates();
+  }
+
+  #isLastChance(id: PlayerId): boolean {
+    const touches = this.engine.player(id)?.paddle.softTouches ?? 0;
+    return touches >= this.engine.config.swing.maxSoftTouches;
   }
 
   /** Tells every phone how the game looks from its side. */
@@ -257,10 +267,10 @@ export class GameHost {
           lastPoint: side(state.lastPoint),
           winner: side(state.winner),
           time: Math.round(survivalSeconds * 1000),
-          stored: you.storedBonus,
+          lastChance: this.#isLastChance(you.id),
           active: you.activeBonus?.kind ?? null,
           remaining: Math.round(((you.activeBonus?.ticksLeft ?? 0) / tickRate) * 1000),
-          duration: config.powerBoost.durationSeconds * 1000,
+          duration: Math.round(((you.activeBonus?.totalTicks ?? 0) / tickRate) * 1000),
         },
       });
     }
@@ -299,7 +309,10 @@ export class GameHost {
     this.#renderer.draw(this.#accumulator / step, elapsed);
 
     const isNotable = events.some((e) => e.type === 'phase' || e.type.startsWith('bonus-'));
-    if (isNotable || now - this.#lastStateSent > NETWORK.stateIntervalMs) this.#sendStates();
+    const lastChances = this.#seats.map(({ id }) => this.#isLastChance(id)).join();
+    const isUrgent = lastChances !== this.#lastChances;
+    this.#lastChances = lastChances;
+    if (isNotable || isUrgent || now - this.#lastStateSent > NETWORK.stateIntervalMs) this.#sendStates();
     if (isNotable || now - this.#lastUiUpdate > UI_INTERVAL_MS) this.#updateUi();
   };
 
@@ -320,6 +333,7 @@ export class GameHost {
       pauseReason: state.pauseReason,
       lastPoint: state.lastPoint,
       winner: state.winner,
+      gaveWay: state.gaveWay,
       countdown: Math.ceil(state.countdownTicks / config.simulation.tickRate),
       timeMs: Math.floor(survivalSeconds * 1000),
     });

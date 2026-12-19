@@ -52,12 +52,12 @@ describe('game lifecycle', () => {
 
   it('restarts with a clean slate and the same player', () => {
     const game = new Game().play().placePaddle(200, 200).placeBall(800, 880, 0, 600);
-    game.player.storedBonus = 'power-boost';
     game.seconds(1);
+    game.player.activeBonus = { kind: 'floor', ticksLeft: 500, totalTicks: 1200 };
     expect(game.engine.restart()).toBe(true);
     expect(phase(game)).toBe('countdown');
     expect(game.engine.survivalSeconds).toBe(0);
-    expect(game.player.storedBonus).toBeNull();
+    expect(game.player.activeBonus).toBeNull();
     expect(game.ball.y).toBe(230);
   });
 

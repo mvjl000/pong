@@ -108,24 +108,33 @@ describe('match', () => {
     expect(sides).toEqual([sides[0], -sides[0]!, sides[0], -sides[0]!]);
   });
 
-  it('keeps bonuses separate and gives bubbles to the last hitter', () => {
+  it('gives a solid floor only to the player who hit the ball last', () => {
     const game = match().placeBall(400, 300, 600, 0);
     game.ball.lastHitBy = 'p2';
-    game.engine.state.bubbles.push({ id: 9, kind: 'power-boost', x: 500, y: 300, ageTicks: 0, lifeTicks: 999 });
+    game.engine.state.bubbles.push({ id: 9, kind: 'floor', x: 500, y: 300, ageTicks: 0, lifeTicks: 999 });
     game.seconds(0.2);
-    expect(game.rival.storedBonus).toBe('power-boost');
-    expect(game.player.storedBonus).toBeNull();
-    game.engine.command('p1', { type: 'activate-bonus' });
-    expect(game.rival.activeBonus).toBeNull();
-    game.engine.command('p2', { type: 'activate-bonus' });
-    expect(game.rival.activeBonus).not.toBeNull();
+    expect(game.rival.activeBonus?.kind).toBe('floor');
     expect(game.player.activeBonus).toBeNull();
+
+    game.placeBall(1300, 800, 0, 600).seconds(0.3);
+    expect(game.ball.vy).toBeLessThan(0);
+    expect(game.events.findLast((e) => e.type === 'wall-hit')).toMatchObject({ floorOf: 'p2', y: 900 });
+    drop(game, 300);
+    expect(game.rival.score).toBe(1);
   });
 
-  it('does not run a boost down between points', () => {
+  it('keeps the floor solid right up to the middle', () => {
+    for (const [x, bounces] of [[799, false], [801, true]] as const) {
+      const game = match();
+      game.rival.activeBonus = { kind: 'floor', ticksLeft: 999, totalTicks: 999 };
+      game.placeBall(x, 800, 0, 600).seconds(0.3);
+      expect(game.count('ball-lost')).toBe(bounces ? 0 : 1);
+    }
+  });
+
+  it('does not run a bonus down between points', () => {
     const game = match();
-    game.player.storedBonus = 'power-boost';
-    game.engine.command('p1', { type: 'activate-bonus' });
+    game.player.activeBonus = { kind: 'floor', ticksLeft: 900, totalTicks: 1200 };
     drop(game, 1300);
     const left = game.player.activeBonus!.ticksLeft;
     game.seconds(1);
@@ -189,5 +198,16 @@ describe('match', () => {
         expect(overlapRoundedBox(dx * c + dy * s, dy * c - dx * s, 105, 9, 16)?.depth ?? 0).toBeLessThan(1);
       }
     }
+  });
+
+  it('says when a point was lost because the paddle gave way', () => {
+    const game = match();
+    const { x, y } = game.paddle;
+    game.placeBall(x, y - 100, 0, 300);
+    while (game.count('ball-lost') === 0) game.steps(1);
+    expect(game.engine.state).toMatchObject({ lastPoint: 'p2', gaveWay: 'p1' });
+    while (phase(game) !== 'playing') game.steps(1);
+    drop(game, 300);
+    expect(game.engine.state.gaveWay).toBeNull();
   });
 });

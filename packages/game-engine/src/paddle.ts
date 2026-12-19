@@ -50,8 +50,15 @@ export function createPaddle(config: PaddleConfig, zone: Zone): Paddle {
     hitVy: 0,
     hitOmega: 0,
     cooldown: 0,
+    swing: 0,
+    recovery: 0,
+    wasTimed: false,
+    softTouches: 0,
+    softTouchAge: Infinity,
+    softHit: null,
     contactHeat: 0,
     ghost: 0,
+    broken: false,
   };
 }
 

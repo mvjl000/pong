@@ -1,8 +1,7 @@
-import type { GameConfig } from '@tiltball/config';
-import type { HitParams } from './bonuses.ts';
+import type { GameConfig, HitConfig } from '@tiltball/config';
 import { type Contact, overlapRoundedBox, sweepRoundedBox } from './geometry.ts';
 import { clampToZone } from './paddle.ts';
-import type { Ball, Paddle, Zone } from './types.ts';
+import type { Ball, Paddle, PlayerId, Strike, Zone } from './types.ts';
 
 /** Gap left after a contact so the next step starts outside the collider. */
 const SKIN = 0.01;
@@ -10,7 +9,21 @@ const SKIN = 0.01;
 export interface BallContact extends Contact {
   x: number;
   y: number;
+  /** The ball's speed on arrival or departure, whichever is higher. */
   speed: number;
+}
+
+export interface PaddleContact extends BallContact {
+  timed: boolean;
+  counted: boolean;
+  softTouches: number;
+}
+
+/** A stretch of the bottom edge that is solid for now. */
+export interface Floor {
+  owner: PlayerId;
+  left: number;
+  right: number;
 }
 
 interface Pose {
@@ -65,8 +78,7 @@ export function collideWithPaddle(
   config: GameConfig,
   ball: Ball,
   paddle: Paddle,
-  hit: HitParams,
-): BallContact | null {
+): PaddleContact | null {
   const { radius } = config.ball;
   const halfW = config.paddle.width / 2;
   const halfH = config.paddle.height / 2;
@@ -94,20 +106,19 @@ export function collideWithPaddle(
   const offset = rotate(paddle.angle, to.x, to.y);
   ball.x = paddle.x + offset.x;
   ball.y = paddle.y + offset.y;
-  return bounceOffPaddle(config, ball, paddle, hit, normal, to.x / halfW);
+  return bounceOffPaddle(config, ball, paddle, normal, to.x / halfW);
 }
 
 function bounceOffPaddle(
   config: GameConfig,
   ball: Ball,
   paddle: Paddle,
-  hit: HitParams,
   localNormal: Contact,
   /** Where along the paddle the ball touched, -1..1. */
   along: number,
-): BallContact | null {
+): PaddleContact | null {
   // Lean the normal outwards towards the paddle's ends, on its two long faces only.
-  const lean = Math.abs(localNormal.ny) > 0.99 ? hit.crown * Math.max(-1, Math.min(1, along)) : 0;
+  const lean = Math.abs(localNormal.ny) > 0.99 ? config.contact.crown * Math.max(-1, Math.min(1, along)) : 0;
   const leaned = rotate(lean * Math.sign(-localNormal.ny), localNormal.nx, localNormal.ny);
   const n = rotate(paddle.angle, leaned.x, leaned.y);
 
@@ -117,46 +128,92 @@ function bounceOffPaddle(
   const surfaceN = (paddle.vx - paddle.omega * ry) * n.x + (paddle.vy + paddle.omega * rx) * n.y;
   const hitVx = paddle.hitVx - paddle.hitOmega * ry;
   const hitVy = paddle.hitVy + paddle.hitOmega * rx;
-  const hitN = hitVx * n.x + hitVy * n.y;
 
   const ballN = ball.vx * n.x + ball.vy * n.y;
   if (ballN >= surfaceN) return null;
 
-  const isNewHit = paddle.cooldown <= 0;
-  let exitN = surfaceN;
-  if (isNewHit) {
-    const reflected =
-      -hit.restitution * ballN + (1 + hit.restitution) * hit.momentumTransfer * hitN + hit.kick;
-    exitN = Math.max(reflected, surfaceN, hit.minBounceSpeed);
-    const tx = -n.y;
-    const ty = n.x;
-    const drag = (hitVx * tx + hitVy * ty) * hit.surfaceGrip;
-    ball.vx += drag * tx;
-    ball.vy += drag * ty;
-  }
-  ball.vx += (exitN - ballN) * n.x;
-  ball.vy += (exitN - ballN) * n.y;
-  limitSpeed(ball, isNewHit ? hit.maxExitSpeed : config.ball.maxSpeed);
+  const isTouching = paddle.cooldown > 0;
   // Renewed for as long as they touch, so one sustained push counts as one hit.
-  paddle.cooldown = hit.cooldown;
-  if (!isNewHit) return null;
+  paddle.cooldown = config.contact.cooldown;
+  const timed = paddle.swing > 0;
+  // A tap also hits a ball that is already lying on the paddle.
+  if (isTouching && (paddle.wasTimed || !timed)) {
+    // A soft push moves the ball along, but doesn't launch it.
+    const exitN = paddle.wasTimed ? surfaceN : Math.max(ballN, Math.min(surfaceN, config.softHit.maxExitSpeed));
+    ball.vx += (exitN - ballN) * n.x;
+    ball.vy += (exitN - ballN) * n.y;
+    limitSpeed(ball, config.ball.maxSpeed);
+    return null;
+  }
 
+  const strike = { vx: ball.vx, vy: ball.vy, nx: n.x, ny: n.y, surfaceN, hitVx, hitVy };
+  return hitBall(config, ball, paddle, strike, timed);
+}
+
+/** Sends the ball off a paddle, and notes on the paddle what kind of hit it was. */
+export function hitBall(
+  config: GameConfig,
+  ball: Ball,
+  paddle: Paddle,
+  strike: Strike,
+  timed: boolean,
+): PaddleContact {
+  Object.assign(ball, exitVelocity(timed ? config.timedHit : config.softHit, strike));
+  paddle.wasTimed = timed;
+  paddle.softHit = timed ? null : { strike, age: 0 };
+  const counted = !timed && paddle.softTouchAge >= config.swing.landingSeconds;
+  if (timed) {
+    forgetSoftTouches(paddle);
+    paddle.broken = false;
+  } else if (counted) {
+    paddle.softTouches++;
+    paddle.softTouchAge = 0;
+  }
+  // A swing is used up by the hit, and the next one may follow at once.
+  if (timed) paddle.swing = paddle.recovery = 0;
+
+  const { nx, ny } = strike;
   return {
-    x: ball.x - n.x * config.ball.radius,
-    y: ball.y - n.y * config.ball.radius,
-    nx: n.x,
-    ny: n.y,
-    speed: Math.hypot(ball.vx, ball.vy),
+    x: ball.x - nx * config.ball.radius,
+    y: ball.y - ny * config.ball.radius,
+    nx,
+    ny,
+    speed: Math.max(Math.hypot(strike.vx, strike.vy), Math.hypot(ball.vx, ball.vy)),
+    timed,
+    counted,
+    softTouches: paddle.softTouches,
   };
+}
+
+export function forgetSoftTouches(paddle: Paddle): void {
+  paddle.softTouches = 0;
+  paddle.softTouchAge = Infinity;
+}
+
+function exitVelocity(hit: HitConfig, strike: Strike): { vx: number; vy: number } {
+  const { vx, vy, nx, ny, surfaceN, hitVx, hitVy } = strike;
+  const [tx, ty] = [-ny, nx];
+  const ballN = vx * nx + vy * ny;
+  const hitN = hitVx * nx + hitVy * ny;
+  const reflected = -hit.restitution * ballN + (1 + hit.restitution) * hit.momentumTransfer * hitN;
+  const exitN = Math.max(reflected, surfaceN, hit.minBounceSpeed);
+  const exitT = (vx * tx + vy * ty) * hit.glide + (hitVx * tx + hitVy * ty) * hit.surfaceGrip;
+  const scale = Math.min(1, hit.maxExitSpeed / Math.hypot(exitN, exitT));
+  return { vx: (exitN * nx + exitT * tx) * scale, vy: (exitN * ny + exitT * ty) * scale };
 }
 
 /**
  * Keeps the ball inside the left, right and top walls. Each wall is solid all the way
- * out, so a position check alone cannot miss it. The bottom is open.
+ * out, so a position check alone cannot miss it. The bottom is open except for `floors`.
  */
-export function collideWithWalls(config: GameConfig, ball: Ball, onHit: (contact: BallContact) => void): void {
+export function collideWithWalls(
+  config: GameConfig,
+  ball: Ball,
+  floors: Floor[],
+  onHit: (contact: BallContact, floorOf: PlayerId | null) => void,
+): void {
   const { radius, wallRestitution } = config.ball;
-  const { width } = config.arena;
+  const { width, height } = config.arena;
 
   const left = ball.x < radius;
   if (left || ball.x > width - radius) {
@@ -165,7 +222,7 @@ export function collideWithWalls(config: GameConfig, ball: Ball, onHit: (contact
     if (ball.vx * n < 0) {
       const speed = Math.abs(ball.vx);
       ball.vx *= -wallRestitution;
-      onHit({ x: left ? 0 : width, y: ball.y, nx: n, ny: 0, speed });
+      onHit({ x: left ? 0 : width, y: ball.y, nx: n, ny: 0, speed }, null);
     }
   }
   if (ball.y < radius) {
@@ -173,7 +230,17 @@ export function collideWithWalls(config: GameConfig, ball: Ball, onHit: (contact
     if (ball.vy < 0) {
       const speed = -ball.vy;
       ball.vy *= -wallRestitution;
-      onHit({ x: ball.x, y: 0, nx: 0, ny: 1, speed });
+      onHit({ x: ball.x, y: 0, nx: 0, ny: 1, speed }, null);
+    }
+  }
+  if (ball.y > height - radius) {
+    const floor = floors.find((f) => ball.x >= f.left && ball.x < f.right);
+    if (!floor) return;
+    ball.y = height - radius;
+    if (ball.vy > 0) {
+      const speed = ball.vy;
+      ball.vy *= -wallRestitution;
+      onHit({ x: ball.x, y: height, nx: 0, ny: -1, speed }, floor.owner);
     }
   }
 }

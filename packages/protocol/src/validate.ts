@@ -65,7 +65,7 @@ function toStateMessage(value: unknown): StateMessage | null {
     (m.lastPoint === null || isOneOf(SIDES, m.lastPoint)) &&
     (m.winner === null || isOneOf(SIDES, m.winner)) &&
     isNumber(m.time) &&
-    isIdOrNull(m.stored) &&
+    typeof m.lastChance === 'boolean' &&
     isIdOrNull(m.active) &&
     isNumber(m.remaining) &&
     isNumber(m.duration)
@@ -79,7 +79,7 @@ function toStateMessage(value: unknown): StateMessage | null {
         lastPoint: m.lastPoint,
         winner: m.winner,
         time: m.time,
-        stored: m.stored,
+        lastChance: m.lastChance,
         active: m.active,
         remaining: m.remaining,
         duration: m.duration,

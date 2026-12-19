@@ -90,7 +90,7 @@ describe('SessionRegistry', () => {
 
     const state = {
       t: 'state', phase: 'ready', mode: 'versus', inGame: true, rival: 'ready', score: { you: 0, rival: 0 },
-      lastPoint: null, winner: null, time: 0, stored: null, active: null, remaining: 0, duration: 5000,
+      lastPoint: null, winner: null, time: 0, lastChance: false, active: null, remaining: 0, duration: 5000,
     } as const;
     registry.relayToPlayer(session, peer, 'p2', state);
     expect(second.peer.received).toEqual([state]);

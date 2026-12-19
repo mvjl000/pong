@@ -79,13 +79,37 @@ function noise(sound: Sound, { filter, from, to, peak, attack = 0.001, length }:
   source.stop(time + length);
 }
 
-/** A bright wooden knock. Harder hits are higher and crisper; boosted ones gain a deep thump. */
-export function playPaddleHit(sound: Sound, strength: number, boosted: boolean): void {
+/** A well-timed hit: a bright wooden knock with a thump underneath, higher and crisper when harder. */
+export function playTimedHit(sound: Sound, strength: number): void {
   const pitch = 360 + 260 * strength;
   tone(sound, { type: 'triangle', from: pitch * 1.5, to: pitch, glide: 0.03, peak: 0.75, length: 0.16 });
   tone(sound, { type: 'sine', from: pitch * 2.76, to: pitch * 2.7, glide: 0.03, peak: 0.16, length: 0.06 });
   noise(sound, { filter: 'bandpass', from: 2600, to: 1800, peak: 0.15 + 0.35 * strength, length: 0.025 });
-  if (boosted) tone(sound, { type: 'sine', from: 190, to: 55, glide: 0.14, peak: 0.8, length: 0.28 });
+  tone(sound, { type: 'sine', from: 170, to: 65, glide: 0.1, peak: 0.45, length: 0.18 });
+}
+
+/**
+ * A hit without a tap: a muffled pat, as if the ball landed on a cushion.
+ * @param worn how much of the paddle's patience is used up, 0..1; the pat sinks as it runs out
+ */
+export function playSoftHit(sound: Sound, worn: number): void {
+  const pitch = 290 - 150 * worn;
+  noise(sound, { filter: 'lowpass', from: 1700 - 700 * worn, to: 350, peak: 0.8, attack: 0.006, length: 0.1 });
+  tone(sound, { type: 'sine', from: pitch * 1.4, to: pitch, glide: 0.05, peak: 0.6, attack: 0.006, length: 0.15 });
+}
+
+/** A brittle crack and a few falling splinters, as the paddle gives way. */
+export function playPaddleBreak(sound: Sound): void {
+  noise(sound, { filter: 'highpass', from: 1800, to: 900, peak: 0.7, length: 0.09 });
+  tone(sound, { type: 'triangle', from: 620, to: 130, glide: 0.16, peak: 0.45, length: 0.2 });
+  for (const [delay, pitch] of [
+    [0.05, 2100],
+    [0.1, 1650],
+    [0.17, 1300],
+  ] as const) {
+    const splinter = { ...sound, time: sound.time + delay };
+    tone(splinter, { type: 'triangle', from: pitch, to: pitch * 0.8, glide: 0.03, peak: 0.2, length: 0.05 });
+  }
 }
 
 /** A short, dull tap that stays in the background. */

@@ -1,12 +1,21 @@
 import { createGameConfig, type GameConfig } from '@tiltball/config';
-import { collideWithPaddle, collideWithWalls, moveBall, yieldToBall } from './ball.ts';
-import { BONUS_KINDS, BONUSES } from './bonuses.ts';
+import {
+  collideWithPaddle,
+  collideWithWalls,
+  type Floor,
+  forgetSoftTouches,
+  hitBall,
+  moveBall,
+  yieldToBall,
+} from './ball.ts';
+import { BONUS_KINDS, BONUS_SECONDS } from './bonuses.ts';
 import { distanceToSegment } from './geometry.ts';
 import { createPaddle, moveTarget, stepPaddle } from './paddle.ts';
 import type {
   Ball,
   GameEvent,
   GameState,
+  Paddle,
   PauseReason,
   Phase,
   Player,
@@ -21,6 +30,13 @@ export interface EngineOptions {
   playerIds?: PlayerId[];
   /** Returns 0..1; inject a seeded one for reproducible games. */
   random?: () => number;
+}
+
+/** Forgets recent hits and swings, for a new ball. */
+function settle(paddle: Paddle): void {
+  paddle.cooldown = paddle.swing = paddle.recovery = 0;
+  paddle.softHit = null;
+  forgetSoftTouches(paddle);
 }
 
 const isReady = (player: Player) => player.connected && player.calibrated;
@@ -41,6 +57,8 @@ export class GameEngine {
   #nextBubbleId = 1;
   /** Serves go to the players in turn. */
   #serveCount = 0;
+  /** Whose paddle the ball has slipped through, until something hits it again. */
+  #slipped: PlayerId | null = null;
 
   constructor({ config = createGameConfig(), playerIds = ['p1', 'p2'], random = Math.random }: EngineOptions = {}) {
     this.config = config;
@@ -55,6 +73,7 @@ export class GameEngine {
       playTicks: 0,
       lastPoint: null,
       winner: null,
+      gaveWay: null,
       ball: this.#serve(),
       players: playerIds.map((id) => ({
         id,
@@ -64,7 +83,6 @@ export class GameEngine {
         zone,
         score: 0,
         paddle: createPaddle(config.paddle, zone),
-        storedBonus: null,
         activeBonus: null,
       })),
       bubbles: [],
@@ -181,12 +199,15 @@ export class GameEngine {
     state.playTicks = 0;
     state.lastPoint = null;
     state.winner = null;
+    state.gaveWay = null;
+    this.#slipped = null;
     state.bubbles = [];
     for (const player of state.players) {
       player.score = 0;
-      player.storedBonus = null;
       player.activeBonus = null;
-      player.paddle.cooldown = player.paddle.contactHeat = player.paddle.ghost = 0;
+      player.paddle.contactHeat = player.paddle.ghost = 0;
+      player.paddle.broken = false;
+      settle(player.paddle);
     }
   }
 
@@ -218,19 +239,23 @@ export class GameEngine {
       case 'rotate':
         player.paddle.targetAngle = command.angle;
         break;
-      case 'activate-bonus':
-        this.#activateBonus(player);
+      case 'swing':
+        this.#swing(player);
         break;
     }
   }
 
-  #activateBonus(player: Player): void {
-    const kind = player.storedBonus;
-    if (!kind || player.activeBonus || this.state.phase !== 'playing') return;
-    const seconds = BONUSES[kind].durationSeconds(this.config);
-    player.storedBonus = null;
-    player.activeBonus = { kind, ticksLeft: Math.round(seconds * this.config.simulation.tickRate) };
-    this.#events.push({ type: 'bonus-activated', player: player.id, kind });
+  #swing({ id, paddle }: Player): void {
+    if (this.state.phase !== 'playing' || paddle.recovery > 0) return;
+    if (paddle.softHit) {
+      // Only just too late: make it the hit it was meant to be.
+      const contact = hitBall(this.config, this.state.ball, paddle, paddle.softHit.strike, true);
+      this.#slipped = null;
+      this.#events.push({ type: 'paddle-hit', player: id, ...contact });
+      return;
+    }
+    paddle.swing = this.config.swing.earlySeconds;
+    paddle.recovery = this.config.swing.recoverySeconds;
   }
 
   // ---- Simulation ----------------------------------------------------------
@@ -258,6 +283,8 @@ export class GameEngine {
     const { participants } = this;
     const loser = participants.find((p) => state.ball.x < p.zone.right) ?? participants.at(-1)!;
     this.#events.push({ type: 'ball-lost', player: loser.id, x: state.ball.x });
+    state.gaveWay = this.#slipped === loser.id ? loser.id : null;
+    this.#slipped = null;
     if (state.mode === 'solo') return this.#enter('gameover');
 
     const { pointsToWin, breakSeconds } = this.config.versus;
@@ -269,6 +296,7 @@ export class GameEngine {
     }
     if (state.winner) return this.#enter('gameover');
     state.ball = this.#serve();
+    for (const { paddle } of participants) settle(paddle);
     this.#beginCountdown(breakSeconds);
   }
 
@@ -280,32 +308,66 @@ export class GameEngine {
     moveBall(config, ball, dt);
 
     for (const player of players) {
-      const { paddle, activeBonus } = player;
+      const { paddle } = player;
       paddle.cooldown = Math.max(0, paddle.cooldown - dt);
+      paddle.swing = Math.max(0, paddle.swing - dt);
+      paddle.recovery = Math.max(0, paddle.recovery - dt);
+      if (paddle.softHit && (paddle.softHit.age += dt) > config.swing.lateSeconds) paddle.softHit = null;
+      paddle.softTouchAge += dt;
       paddle.ghost = Math.max(0, paddle.ghost - dt);
       paddle.contactHeat = Math.max(0, paddle.contactHeat - config.antiStall.recovery * dt);
       if (paddle.ghost > 0) continue;
 
-      const hit = activeBonus ? BONUSES[activeBonus.kind].modifyHit(config.hit, config) : config.hit;
-      const contact = collideWithPaddle(config, ball, paddle, hit);
-      if (contact) {
+      const { x, y, vx, vy } = ball;
+      const contact = collideWithPaddle(config, ball, paddle);
+      if (contact && paddle.softTouches > config.swing.maxSoftTouches) {
+        // Let the ball through as if it had never touched. A late tap can still save it.
+        Object.assign(ball, { x, y, vx, vy });
+        this.#slipped = player.id;
+        this.#breakPaddle(player);
+      } else if (contact) {
+        this.#slipped = null;
         ball.lastHitBy = player.id;
         paddle.contactHeat++;
-        this.#events.push({ type: 'paddle-hit', player: player.id, boosted: activeBonus !== null, ...contact });
+        for (const other of players) {
+          if (other === player) continue;
+          other.paddle.softHit = null;
+          forgetSoftTouches(other.paddle);
+        }
+        this.#events.push({ type: 'paddle-hit', player: player.id, ...contact });
       }
     }
 
-    collideWithWalls(config, ball, (contact) => this.#events.push({ type: 'wall-hit', ...contact }));
+    const floors = players
+      .filter((p) => p.activeBonus?.kind === 'floor')
+      .map((p): Floor => ({ owner: p.id, left: p.zone.left, right: p.zone.right }));
+    collideWithWalls(config, ball, floors, (contact, floorOf) => {
+      // Too late to change a hit once the ball has gone on to something else.
+      for (const { paddle } of players) {
+        paddle.softHit = null;
+        // A ball that has been down to the floor is no longer being balanced.
+        if (floorOf) forgetSoftTouches(paddle);
+      }
+      if (floorOf) this.#slipped = null;
+      this.#events.push({ type: 'wall-hit', ...contact, floorOf });
+    });
 
-    for (const { paddle, zone } of players) {
+    for (const player of players) {
+      const { paddle, zone } = player;
       if (paddle.ghost > 0) continue;
       // Being wedged heats up as fast as a contact every 50 ms.
       if (yieldToBall(config, ball, paddle, zone)) paddle.contactHeat += 20 * dt;
       if (paddle.contactHeat > config.antiStall.burst) {
         paddle.contactHeat = 0;
-        paddle.ghost = config.antiStall.ghostSeconds;
+        this.#breakPaddle(player);
       }
     }
+  }
+
+  #breakPaddle({ id, paddle }: Player): void {
+    paddle.ghost = this.config.antiStall.ghostSeconds;
+    paddle.broken = true;
+    this.#events.push({ type: 'paddle-broke', player: id, x: paddle.x, y: paddle.y });
   }
 
   #stepBonuses(): void {
@@ -323,7 +385,9 @@ export class GameEngine {
     state.bubbles = state.bubbles.filter((bubble) => {
       const distance = distanceToSegment(bubble.x, bubble.y, ball.prevX, ball.prevY, ball.x, ball.y);
       if (owner && distance <= reach) {
-        owner.storedBonus = bubble.kind;
+        // Collecting the same one again starts its time over.
+        const totalTicks = Math.round(BONUS_SECONDS[bubble.kind](config) * config.simulation.tickRate);
+        owner.activeBonus = { kind: bubble.kind, ticksLeft: totalTicks, totalTicks };
         this.#events.push({ type: 'bonus-collected', player: owner.id, bubble });
         return false;
       }

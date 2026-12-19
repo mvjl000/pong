@@ -14,6 +14,8 @@ export function seeded(seed: number): () => number {
 }
 
 export class Game {
+  /** Times every hit perfectly, for tests about anything other than timing. */
+  autoSwing = false;
   readonly engine: GameEngine;
   readonly events: GameEvent[] = [];
 
@@ -61,6 +63,7 @@ export class Game {
   steps(count: number, each: () => void = () => {}): this {
     for (let i = 0; i < count; i++) {
       each();
+      if (this.autoSwing) for (const { paddle } of this.engine.state.players) paddle.swing = 1;
       this.engine.step();
       this.events.push(...this.engine.drainEvents());
     }
@@ -69,6 +72,11 @@ export class Game {
 
   seconds(seconds: number, each?: () => void): this {
     return this.steps(Math.round(seconds * this.engine.config.simulation.tickRate), each);
+  }
+
+  swingAlways(): this {
+    this.autoSwing = true;
+    return this;
   }
 
   placeBall(x: number, y: number, vx: number, vy: number): this {
@@ -94,8 +102,8 @@ export function pureReflection(config: GameConfig): void {
   config.ball.gravity = 0;
   config.ball.excessSpeedDecay = 0;
   config.ball.wallRestitution = 1;
-  config.hit.crown = 0;
-  config.hit.minBounceSpeed = 0;
-  config.hit.maxExitSpeed = 1e6;
+  config.contact.crown = 0;
+  config.timedHit.minBounceSpeed = 0;
+  config.timedHit.maxExitSpeed = 1e6;
   config.ball.maxSpeed = 1e6;
 }

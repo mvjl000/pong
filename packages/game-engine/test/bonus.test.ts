@@ -11,7 +11,7 @@ function quietGame(): Game {
 }
 
 function addBubble(game: Game, x: number, y: number): void {
-  game.engine.state.bubbles.push({ id: 99, kind: 'power-boost', x, y, ageTicks: 0, lifeTicks: 2400 });
+  game.engine.state.bubbles.push({ id: 99, kind: 'floor', x, y, ageTicks: 0, lifeTicks: 2400 });
 }
 
 describe('bubbles', () => {
@@ -31,7 +31,7 @@ describe('bubbles', () => {
     game.ball.lastHitBy = 'p1';
     addBubble(game, 600, 310);
     game.seconds(0.5);
-    expect(game.player.storedBonus).toBe('power-boost');
+    expect(game.player.activeBonus?.kind).toBe('floor');
     expect(game.ball.vy).toBe(0);
     expect(game.ball.vx).toBeCloseTo(600);
   });
@@ -40,38 +40,42 @@ describe('bubbles', () => {
     const game = quietGame().placeBall(400, 300, 600, 0);
     addBubble(game, 600, 300);
     game.seconds(0.5);
-    expect(game.player.storedBonus).toBeNull();
+    expect(game.player.activeBonus).toBeNull();
     expect(game.engine.state.bubbles).toHaveLength(1);
   });
 });
 
-describe('power boost', () => {
-  it('does nothing without a stored bonus', () => {
-    const game = quietGame();
-    game.engine.command('p1', { type: 'activate-bonus' });
-    expect(game.player.activeBonus).toBeNull();
+describe('solid floor', () => {
+  /** Collects a bubble, then leaves the ball hovering out of the way. */
+  function withFloor(): Game {
+    const game = quietGame().placeBall(400, 300, 600, 0);
+    game.ball.lastHitBy = 'p1';
+    addBubble(game, 450, 300);
+    game.steps(1);
+    expect(game.player.activeBonus).not.toBeNull();
+    return game.placeBall(800, 100, 0, 0);
+  }
+
+  it('starts when collected and bounces the ball like a wall', () => {
+    const game = withFloor().placeBall(200, 800, 100, 600).seconds(0.5);
+    expect(game.engine.state.phase).toBe('playing');
+    expect(game.ball.vx).toBeCloseTo(100);
+    expect(game.ball.vy).toBeCloseTo(-600 * game.engine.config.ball.wallRestitution);
+    expect(game.events.at(-1)).toMatchObject({ type: 'wall-hit', floorOf: 'p1' });
   });
 
-  it('waits until activated, then lasts exactly five seconds of play', () => {
-    const game = quietGame();
-    game.player.storedBonus = 'power-boost';
-    game.seconds(3);
-    expect(game.player.storedBonus).toBe('power-boost');
-
-    game.engine.command('p1', { type: 'activate-bonus' });
-    expect(game.player.storedBonus).toBeNull();
-    game.steps(5 * 240 - 1);
+  it('lasts exactly five seconds of play, then lets the ball fall again', () => {
+    const game = withFloor().steps(5 * 240 - 1);
     expect(game.player.activeBonus).not.toBeNull();
     game.steps(1);
     expect(game.player.activeBonus).toBeNull();
     expect(game.count('bonus-expired')).toBe(1);
+    game.placeBall(200, 800, 0, 600).seconds(0.5);
+    expect(game.engine.state.phase).toBe('gameover');
   });
 
   it('does not run down while paused or counting down', () => {
-    const game = quietGame();
-    game.player.storedBonus = 'power-boost';
-    game.engine.command('p1', { type: 'activate-bonus' });
-    game.seconds(2);
+    const game = withFloor().seconds(2);
     game.engine.pause();
     game.seconds(10);
     game.engine.resume();
@@ -80,14 +84,11 @@ describe('power boost', () => {
     expect(game.player.activeBonus?.ticksLeft).toBe(3 * 240);
   });
 
-  it('keeps a second bonus in reserve while one is active', () => {
-    const game = quietGame();
-    game.player.storedBonus = 'power-boost';
-    game.engine.command('p1', { type: 'activate-bonus' });
-    game.player.storedBonus = 'power-boost';
-    game.seconds(1);
-    game.engine.command('p1', { type: 'activate-bonus' });
-    expect(game.player.storedBonus).toBe('power-boost');
-    expect(game.player.activeBonus?.ticksLeft).toBe(4 * 240);
+  it('starts over when another one is collected', () => {
+    const game = withFloor().seconds(4).placeBall(400, 300, 600, 0);
+    game.ball.lastHitBy = 'p1';
+    addBubble(game, 450, 300);
+    game.steps(1);
+    expect(game.player.activeBonus?.ticksLeft).toBe(5 * 240);
   });
 });

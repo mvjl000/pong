@@ -25,7 +25,7 @@ export class MouseInput {
     this.#toArena = toArena;
     const { signal } = this.#listeners;
     window.addEventListener('pointermove', (e) => (this.#pointer = { x: e.clientX, y: e.clientY }), { signal });
-    window.addEventListener('pointerdown', () => engine.command(player, { type: 'activate-bonus' }), { signal });
+    window.addEventListener('pointerdown', () => engine.command(player, { type: 'swing' }), { signal });
     window.addEventListener('keydown', (e) => this.#keys.add(e.code), { signal });
     window.addEventListener('keyup', (e) => this.#keys.delete(e.code), { signal });
     window.addEventListener('blur', () => this.#keys.clear(), { signal });

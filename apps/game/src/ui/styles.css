@@ -5,7 +5,7 @@
   --muted: #8f9dbf;
   --light: #e6edff;
   --ball: #ffd166;
-  --boost: #ff6b35;
+  --bonus: #ff6b35;
   color-scheme: dark;
   font-family: 'Oxanium Variable', system-ui, sans-serif;
   font-size: clamp(14px, 1.15vw, 20px);
@@ -320,6 +320,14 @@ button.link:hover {
   font-size: 2.2rem;
   font-weight: 650;
   color: var(--player);
+}
+.countdown .reason {
+  /* Two lines, to stay clear of the paddles on either side. */
+  max-width: 17rem;
+  text-align: center;
+  font-size: 1.2rem;
+  font-weight: 400;
+  color: inherit;
 }
 .count {
   font-size: min(26vw, 46vh);

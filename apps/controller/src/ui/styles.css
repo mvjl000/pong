@@ -5,7 +5,7 @@
   --muted: #8f9dbf;
   --light: #e6edff;
   --ball: #ffd166;
-  --boost: #ff6b35;
+  --bonus: #ff6b35;
   color-scheme: dark;
   font-family: 'Oxanium Variable', system-ui, sans-serif;
   font-size: 16px;
@@ -209,38 +209,37 @@ button:disabled {
   font-weight: 500;
   color: var(--muted);
 }
-.pad.boost-ready {
+.pad.swing strong {
+  font-size: 2.8rem;
+}
+.pad.swing.touched {
+  background: color-mix(in srgb, var(--player) 35%, var(--raised));
+  border-color: var(--player);
+}
+.pad.urgent {
   color: var(--ground);
-  background: var(--boost);
-  border-color: var(--boost);
-  animation: arrive 0.35s ease-out;
+  background: var(--player);
 }
-.pad.boost-ready strong {
-  font-size: 2.4rem;
-}
-.pad.boost-ready span {
+.pad.urgent > span {
   color: inherit;
 }
-.pad.boost-active {
-  border-color: var(--boost);
+.pad.urgent.touched {
+  background: #fff;
 }
-.pad.boost-active span {
+.bonus {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.action .bonus span {
   color: var(--light);
 }
 .fill {
   position: absolute;
   inset: 0;
-  background: #a33c16;
-  transform-origin: bottom;
-}
-.pad .seconds {
-  font-size: 3.4rem;
-  font-variant-numeric: tabular-nums;
-}
-@keyframes arrive {
-  from {
-    transform: scale(0.9);
-  }
+  background: color-mix(in srgb, var(--bonus) 50%, var(--ground));
+  transform-origin: left;
 }
 
 .settings {
@@ -277,11 +276,8 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rotate-hint,
-  .pad.boost-ready {
-    animation: none;
-  }
   .rotate-hint {
+    animation: none;
     transform: rotate(-90deg);
   }
 }

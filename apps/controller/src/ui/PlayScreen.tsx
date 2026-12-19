@@ -1,5 +1,5 @@
 import { CONTROLLER_INPUT, playerIdentity, PLAYERS } from '@tiltball/config';
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useRef, useState } from 'react';
 import { DragTracker, TapDetector } from '../input/touch.ts';
 import type { Controller, ControllerSnapshot } from '../session/Controller.ts';
 import { padMode } from './padMode.ts';
@@ -21,8 +21,11 @@ export function PlayScreen({ controller, snapshot }: Props) {
   const isVersus = game?.mode === 'versus' && game.inGame;
   const canLeave = game?.inGame && (game.phase === 'paused' || game.phase === 'gameover');
 
+  // The same colours as on the desktop, where a bonus shows its owner in a match.
+  const colors = isVersus ? { '--player': color, '--bonus': color } : { '--player': 'var(--light)' };
+
   return (
-    <div className="play" style={{ '--player': isVersus ? color : 'var(--light)' } as CSSProperties}>
+    <div className="play" style={colors as CSSProperties}>
       <div className="bar">
         <span className="status" role="status">
           <span className={`dot ${isOnline ? 'on' : ''}`} />
@@ -97,17 +100,19 @@ function ActionPad({ controller, snapshot, isOnline }: Props & { isOnline: boole
   const [drag] = useState(() => new DragTracker());
   const [isTouched, setTouched] = useState(false);
   const fill = useRef<HTMLDivElement>(null);
-  const seconds = useRef<HTMLElement>(null);
+  const seconds = useRef<HTMLSpanElement>(null);
   const mode = padMode(snapshot.game, {
     isOnline,
     touchOnly: snapshot.touchOnly,
     rivalId: PLAYERS.find((p) => p.id !== snapshot.player)!.id,
   });
-  const hasExpired = useJustExpired(snapshot);
+  const hasBonus = mode.kind === 'swing' && Boolean(snapshot.game?.active);
 
   const pad = usePad<HTMLDivElement>({
     down: (event) => {
-      tap.down(event.pointerId, event.clientX, event.clientY, event.timeStamp);
+      if (mode.kind === 'swing') controller.act('swing');
+      // The end of a swing must not press whatever the pad has turned into since.
+      else tap.down(event.pointerId, event.clientX, event.clientY, event.timeStamp);
       drag.down(event.pointerId, event.clientX, event.clientY);
       setTouched(true);
     },
@@ -121,7 +126,6 @@ function ActionPad({ controller, snapshot, isOnline }: Props & { isOnline: boole
       setTouched(false);
       if (!tap.up(event.pointerId, event.clientX, event.clientY, event.timeStamp)) return;
       if (mode.kind === 'action') controller.act(mode.name);
-      else if (mode.kind === 'boost-ready') controller.act('boost');
     },
     cancel: (event) => {
       drag.up(event.pointerId);
@@ -135,50 +139,20 @@ function ActionPad({ controller, snapshot, isOnline }: Props & { isOnline: boole
     if (!game?.active || !fill.current || !seconds.current) return;
     const elapsed = game.phase === 'playing' ? performance.now() - gameAt : 0;
     const remaining = Math.max(0, game.remaining - elapsed);
-    fill.current.style.transform = `scaleY(${remaining / game.duration})`;
-    seconds.current.textContent = (remaining / 1000).toFixed(1);
+    fill.current.style.transform = `scaleX(${remaining / game.duration})`;
+    seconds.current.textContent = `Solid floor ${(remaining / 1000).toFixed(1)}`;
   });
 
   return (
-    <div ref={pad} className={`pad action ${mode.kind} ${isTouched ? 'touched' : ''}`} role="button">
-      {mode.kind === 'boost-active' && (
-        <>
+    <div ref={pad} className={`pad action ${mode.kind} ${mode.kind === 'swing' && mode.urgent ? 'urgent' : ''} ${isTouched ? 'touched' : ''}`} role="button">
+      <strong>{mode.title}</strong>
+      {mode.note && <span>{mode.note}</span>}
+      {hasBonus && (
+        <div className="bonus">
           <div ref={fill} className="fill" />
-          <strong ref={seconds} className="seconds" />
-          <span>Boost active</span>
-        </>
-      )}
-      {mode.kind === 'boost-ready' && (
-        <>
-          <strong>Boost</strong>
-          <span>Tap to use</span>
-        </>
-      )}
-      {(mode.kind === 'action' || mode.kind === 'idle') && (
-        <>
-          <strong>{mode.kind === 'idle' && hasExpired ? 'Boost over' : mode.title}</strong>
-          {mode.note && <span>{mode.note}</span>}
-        </>
+          <span ref={seconds} />
+        </div>
       )}
     </div>
   );
-}
-
-/** True for a moment after a boost runs out. */
-function useJustExpired({ game }: ControllerSnapshot): boolean {
-  const [expired, setExpired] = useState(false);
-  const isActive = Boolean(game?.active);
-  const wasActive = useRef(false);
-  useEffect(() => {
-    const ended = wasActive.current && !isActive;
-    wasActive.current = isActive;
-    if (!ended) return;
-    setExpired(true);
-    const timer = setTimeout(() => setExpired(false), 1200);
-    return () => {
-      clearTimeout(timer);
-      setExpired(false);
-    };
-  }, [isActive]);
-  return expired;
 }

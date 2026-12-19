@@ -41,7 +41,7 @@ describe('sweepRoundedBox', () => {
 
 describe('paddle reflection', () => {
   it('returns a falling ball straight up from a level paddle', () => {
-    const game = new Game(pureReflection).play().placePaddle(800, 700).placeBall(800, 600, 0, 500).steps(60);
+    const game = new Game(pureReflection).play().swingAlways().placePaddle(800, 700).placeBall(800, 600, 0, 500).steps(60);
     expect(game.ball.vx).toBeCloseTo(0);
     expect(game.ball.vy).toBeCloseTo(-500);
     expect(game.count('paddle-hit')).toBe(1);
@@ -50,6 +50,7 @@ describe('paddle reflection', () => {
   it.each([-30, -10, 15, 40])('mirrors the ball about the normal at %i degrees', (degrees) => {
     const game = new Game(pureReflection)
       .play()
+      .swingAlways()
       .placePaddle(800, 600, degrees * DEG)
       .placeBall(800, 520, 0, 500)
       .steps(60);
@@ -59,22 +60,22 @@ describe('paddle reflection', () => {
   });
 
   it('works from below too', () => {
-    const game = new Game(pureReflection).play().placePaddle(800, 400).placeBall(800, 500, 0, -500).steps(60);
+    const game = new Game(pureReflection).play().swingAlways().placePaddle(800, 400).placeBall(800, 500, 0, -500).steps(60);
     expect(game.ball.vy).toBeCloseTo(500);
   });
 
   it('bounces off the paddle end and corners', () => {
-    const end = new Game(pureReflection).play().placePaddle(800, 500).placeBall(1000, 500, -500, 0).steps(60);
+    const end = new Game(pureReflection).play().swingAlways().placePaddle(800, 500).placeBall(1000, 500, -500, 0).steps(60);
     expect(end.ball.vx).toBeCloseTo(500);
-    const corner = new Game(pureReflection).play().placePaddle(800, 500).placeBall(915, 400, 0, 500).steps(60);
+    const corner = new Game(pureReflection).play().swingAlways().placePaddle(800, 500).placeBall(915, 400, 0, 500).steps(60);
     expect(corner.ball.vx).toBeGreaterThan(100);
     expect(speed(corner.ball)).toBeCloseTo(500);
   });
 
   it('nudges the ball outwards near the paddle ends', () => {
     const vx = (offset: number) =>
-      new Game((c) => { pureReflection(c); c.hit.crown = 4 * DEG; })
-        .play().placePaddle(800, 700).placeBall(800 + offset, 600, 0, 500).steps(60).ball.vx;
+      new Game((c) => { pureReflection(c); c.contact.crown = 4 * DEG; })
+        .play().swingAlways().placePaddle(800, 700).placeBall(800 + offset, 600, 0, 500).steps(60).ball.vx;
     expect(vx(80)).toBeGreaterThan(10);
     expect(vx(-80)).toBeLessThan(-10);
     expect(vx(0)).toBeCloseTo(0);
@@ -83,12 +84,8 @@ describe('paddle reflection', () => {
 
 describe('momentum transfer', () => {
   /** Drops a ball onto a paddle that is moving or turning when they meet. */
-  function swing(each: (game: Game) => void, boosted = false): number {
-    const game = new Game().play().placePaddle(800, 750).placeBall(800, 560, 0, 500);
-    if (boosted) {
-      game.player.storedBonus = 'power-boost';
-      game.engine.command('p1', { type: 'activate-bonus' });
-    }
+  function swing(each: (game: Game) => void): number {
+    const game = new Game().play().swingAlways().placePaddle(800, 750).placeBall(800, 500, 0, 700);
     while (game.count('paddle-hit') === 0) game.steps(1, () => each(game));
     return -game.ball.vy;
   }
@@ -102,7 +99,7 @@ describe('momentum transfer', () => {
 
   it('transfers rotational speed at the point of contact', () => {
     const hit = (turn: number) => {
-      const game = new Game(pureReflection).play().placePaddle(800, 700).placeBall(880, 640, 0, 500);
+      const game = new Game(pureReflection).play().swingAlways().placePaddle(800, 700).placeBall(880, 640, 0, 500);
       while (game.count('paddle-hit') === 0) {
         game.steps(1, () => game.engine.command('p1', { type: 'rotate', angle: game.paddle.targetAngle + turn }));
       }
@@ -111,13 +108,8 @@ describe('momentum transfer', () => {
     expect(hit(-0.03)).toBeGreaterThan(hit(0) + 100);
   });
 
-  it('hits much harder with power boost', () => {
-    expect(swing(() => {}, true)).toBeGreaterThan(swing(() => {}) + 300);
-    expect(swing(move(-5), true)).toBeGreaterThan(swing(move(-5)) * 1.3);
-  });
-
   it('drags the ball sideways a little', () => {
-    const game = new Game(pureReflection).play().placePaddle(600, 700).placeBall(700, 640, 0, 500);
+    const game = new Game(pureReflection).play().swingAlways().placePaddle(600, 700).placeBall(700, 640, 0, 500);
     while (game.count('paddle-hit') === 0) {
       game.steps(1, () => game.engine.command('p1', { type: 'move', dx: 4, dy: 0 }));
     }
@@ -141,12 +133,21 @@ describe('robustness', () => {
     for (let seed = 1; seed <= 12; seed++) {
       const random = seeded(seed);
       const game = new Game(() => {}, seed).play();
+      // Half the runs also keep the floor solid, so the ball can get stuck against it.
+      const floor = { kind: 'floor', ticksLeft: 1e9, totalTicks: 1e9 } as const;
+      if (seed % 2) game.player.activeBonus = { ...floor };
       const { config, state } = game.engine;
       let tick = 0;
       game.seconds(40, () => {
         if (tick++ % 4 === 0) {
-          game.engine.command('p1', { type: 'move', dx: (random() - 0.5) * 500, dy: (random() - 0.5) * 500 });
+          // Thrash around, every now and then lunging straight at the ball.
+          const { targetX, targetY } = game.paddle;
+          const lunge = random() < 0.1;
+          const dx = lunge ? game.ball.x - targetX : (random() - 0.5) * 500;
+          const dy = lunge ? game.ball.y - targetY : (random() - 0.5) * 500;
+          game.engine.command('p1', { type: 'move', dx, dy });
           game.engine.command('p1', { type: 'rotate', angle: (random() - 0.5) * 3 });
+          if (random() < 0.05) game.engine.command('p1', { type: 'swing' });
         }
         const { ball, paddle } = game;
         const r = config.ball.radius;
@@ -154,6 +155,7 @@ describe('robustness', () => {
         expect(ball.x).toBeGreaterThanOrEqual(r);
         expect(ball.x).toBeLessThanOrEqual(config.arena.width - r);
         expect(ball.y).toBeGreaterThanOrEqual(r);
+        if (game.player.activeBonus) expect(ball.y).toBeLessThanOrEqual(config.arena.height - r);
         expect(speed(ball)).toBeLessThanOrEqual(config.ball.maxSpeed + 1);
         if (paddle.ghost === 0) {
           const c = Math.cos(paddle.angle);
@@ -164,7 +166,7 @@ describe('robustness', () => {
           expect(overlap?.depth ?? 0).toBeLessThan(1);
         }
         // Keep the game going so collisions stay frequent.
-        if (ball.y > 860) game.placeBall(800, 300, 300, -900);
+        if (ball.y > 860 && !game.player.activeBonus) game.placeBall(800, 300, 300, -900);
       });
       expect(state.phase).toBe('playing');
       expect(game.count('paddle-hit')).toBeGreaterThan(5);
@@ -183,9 +185,12 @@ describe('robustness', () => {
     expect(game.ball.y).toBeGreaterThan(game.paddle.y);
   });
 
-  it('never leaves the ball resting on a still paddle', () => {
-    const game = new Game().play().placePaddle(800, 800).placeBall(800, 760, 0, 5).seconds(0.5);
-    expect(game.ball.y).toBeLessThan(740);
+  it('can always hit a resting ball back up to the ceiling', () => {
+    const game = new Game().play().placePaddle(800, 800).placeBall(800, 774, 0, 5).seconds(0.3);
+    expect(game.ball.y).toBeGreaterThan(750);
+    game.autoSwing = true;
+    game.seconds(3);
+    expect(game.events.some((e) => e.type === 'wall-hit' && e.y === 0)).toBe(true);
   });
 
   it('lets excess speed fade back towards cruising speed', () => {
@@ -202,7 +207,7 @@ describe('walls', () => {
     ['right', 1540, 300, 600, 0],
     ['top', 400, 60, 0, -600],
   ])('bounces off the %s wall', (_name, x, y, vx, vy) => {
-    const game = new Game(pureReflection).play().placeBall(x, y, vx, vy).steps(40);
+    const game = new Game(pureReflection).play().swingAlways().placeBall(x, y, vx, vy).steps(40);
     expect(game.ball.vx).toBeCloseTo(-vx);
     expect(game.ball.vy).toBeCloseTo(-vy);
     expect(game.count('wall-hit')).toBe(1);

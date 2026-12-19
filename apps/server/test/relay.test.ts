@@ -89,7 +89,7 @@ describe('relay over real sockets', () => {
 
     const state = {
       t: 'state', phase: 'playing', mode: 'versus', inGame: true, rival: 'lost', score: { you: 2, rival: 1 },
-      lastPoint: 'you', winner: null, time: 10, stored: 'power-boost', active: null, remaining: 0, duration: 5000,
+      lastPoint: 'you', winner: null, time: 10, lastChance: true, active: 'floor', remaining: 1200, duration: 5000,
     } as const;
     await host.send({ t: 'to-player', player: 'p1', message: state });
     expect(await phone.next('state')).toEqual(state);
@@ -113,12 +113,12 @@ describe('relay over real sockets', () => {
       t: 'to-player', player: 'p1',
       message: {
         t: 'state', phase: 'gameover', mode: 'solo', inGame: true, rival: 'open', score: { you: 0, rival: 0 },
-        lastPoint: null, winner: null, time: 0, stored: null, active: null, remaining: 0, duration: 0,
+        lastPoint: null, winner: null, time: 0, lastChance: false, active: null, remaining: 0, duration: 0,
       },
     });
-    await phone.send({ t: 'action', name: 'boost' });
+    await phone.send({ t: 'action', name: 'swing' });
     // Only the valid action arrives, and the connection survived the rest.
-    expect((await host.next('from-player')).message).toEqual({ t: 'action', name: 'boost' });
+    expect((await host.next('from-player')).message).toEqual({ t: 'action', name: 'swing' });
   });
 
   it('keeps both sides paired across a server restart', async () => {

@@ -1,25 +1,9 @@
 import type { GameConfig } from '@tiltball/config';
 import type { BonusKind } from './types.ts';
 
-export type HitParams = GameConfig['hit'];
-
-export interface BonusDefinition {
-  durationSeconds(config: GameConfig): number;
-  /** Adjusts how the owner's paddle hits the ball while the bonus is active. */
-  modifyHit(hit: HitParams, config: GameConfig): HitParams;
-}
-
-/** To add a bonus, extend `BonusKind` and describe its effect here. Physics stays untouched. */
-export const BONUSES: Record<BonusKind, BonusDefinition> = {
-  'power-boost': {
-    durationSeconds: (config) => config.powerBoost.durationSeconds,
-    modifyHit: (hit, { powerBoost }) => ({
-      ...hit,
-      momentumTransfer: powerBoost.momentumTransfer,
-      kick: powerBoost.kick,
-      maxExitSpeed: powerBoost.maxExitSpeed,
-    }),
-  },
+/** How long each bonus lasts once collected. What it does is up to the part of the engine it affects. */
+export const BONUS_SECONDS: Record<BonusKind, (config: GameConfig) => number> = {
+  floor: (config) => config.bonus.floorSeconds,
 };
 
-export const BONUS_KINDS = Object.keys(BONUSES) as BonusKind[];
+export const BONUS_KINDS = Object.keys(BONUS_SECONDS) as BonusKind[];

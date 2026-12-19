@@ -23,6 +23,21 @@ export interface Ball {
   lastHitBy: PlayerId | null;
 }
 
+/** Everything that decides how the ball leaves a paddle, as it was when they met. */
+export interface Strike {
+  /** The ball's velocity on arrival. */
+  vx: number;
+  vy: number;
+  /** Surface normal, pointing at the ball. */
+  nx: number;
+  ny: number;
+  /** Speed of the paddle's surface along the normal. */
+  surfaceN: number;
+  /** The paddle's smoothed velocity at the point of contact. */
+  hitVx: number;
+  hitVy: number;
+}
+
 export interface Paddle {
   x: number;
   y: number;
@@ -43,13 +58,28 @@ export interface Paddle {
   hitOmega: number;
   /** Seconds during which contacts add no energy. */
   cooldown: number;
+  /** Seconds left in which a contact counts as timed, after the player has tapped. */
+  swing: number;
+  /** Seconds until the player can swing again. */
+  recovery: number;
+  /** Whether the latest hit was timed. */
+  wasTimed: boolean;
+  /** Soft landings since the last timed hit. */
+  softTouches: number;
+  /** Seconds since the latest one was counted. */
+  softTouchAge: number;
+  /** The latest soft hit, while a late tap can still turn it into a timed one. */
+  softHit: { strike: Strike; age: number } | null;
   /** Recent contacts, draining over time; a burst means the ball is trapped. */
   contactHeat: number;
   /** Seconds during which the ball passes through. */
   ghost: number;
+  /** Whether the paddle is in pieces for as long as that lasts; a late tap mends it at once. */
+  broken: boolean;
 }
 
-export type BonusKind = 'power-boost';
+/** `floor`: the open bottom turns solid below the owner's part of the arena. */
+export type BonusKind = 'floor';
 
 export interface Bubble {
   id: number;
@@ -70,8 +100,7 @@ export interface Player {
   zone: Zone;
   score: number;
   paddle: Paddle;
-  storedBonus: BonusKind | null;
-  activeBonus: { kind: BonusKind; ticksLeft: number } | null;
+  activeBonus: { kind: BonusKind; ticksLeft: number; totalTicks: number } | null;
 }
 
 export type PauseReason = 'player' | 'connection';
@@ -86,6 +115,8 @@ export interface GameState {
   /** Who scored most recently in this match, and who won it. */
   lastPoint: PlayerId | null;
   winner: PlayerId | null;
+  /** Whose paddle gave way after too many soft touches, if that is how the ball was lost last. */
+  gaveWay: PlayerId | null;
   ball: Ball;
   players: Player[];
   bubbles: Bubble[];
@@ -94,14 +125,29 @@ export interface GameState {
 export type PlayerCommand =
   | { type: 'move'; dx: number; dy: number }
   | { type: 'rotate'; angle: number }
-  | { type: 'activate-bonus' };
+  /** Hits the ball properly, if it meets the paddle at about this moment. */
+  | { type: 'swing' };
 
 export type GameEvent =
   | { type: 'phase'; phase: Phase }
-  | { type: 'paddle-hit'; player: PlayerId; x: number; y: number; nx: number; ny: number; speed: number; boosted: boolean }
-  | { type: 'wall-hit'; x: number; y: number; nx: number; ny: number; speed: number }
+  /** `counted`: it used up one of the soft touches, of which `softTouches` are now gone. */
+  | {
+      type: 'paddle-hit';
+      player: PlayerId;
+      x: number;
+      y: number;
+      nx: number;
+      ny: number;
+      speed: number;
+      timed: boolean;
+      counted: boolean;
+      softTouches: number;
+    }
+  /** The ball passes through for a moment. */
+  | { type: 'paddle-broke'; player: PlayerId; x: number; y: number }
+  /** `floorOf` names the player whose solid floor it was, if it was one. */
+  | { type: 'wall-hit'; x: number; y: number; nx: number; ny: number; speed: number; floorOf: PlayerId | null }
   | { type: 'ball-lost'; player: PlayerId; x: number }
   | { type: 'bonus-spawned'; bubble: Bubble }
   | { type: 'bonus-collected'; player: PlayerId; bubble: Bubble }
-  | { type: 'bonus-activated'; player: PlayerId; kind: BonusKind }
   | { type: 'bonus-expired'; player: PlayerId; kind: BonusKind };

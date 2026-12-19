@@ -3,6 +3,20 @@
  * The engine reads these values live, so they can be changed while the game runs
  * (see "Tuning" in the README).
  */
+export interface HitConfig {
+  restitution: number;
+  /** Share of the paddle's velocity passed to the ball. */
+  momentumTransfer: number;
+  /** Share of the paddle's sideways motion dragged onto the ball. */
+  surfaceGrip: number;
+  /** Share of the ball's own speed along the paddle that it keeps. */
+  glide: number;
+  /** Slowest speed at which the ball may leave the paddle surface. */
+  minBounceSpeed: number;
+  /** Fastest the ball may leave a hit. */
+  maxExitSpeed: number;
+}
+
 export interface GameConfig {
   arena: { width: number; height: number };
   simulation: {
@@ -21,7 +35,7 @@ export interface GameConfig {
     cruiseSpeed: number;
     /** How quickly excess speed fades, per second. */
     excessSpeedDecay: number;
-    /** Absolute limit, boosted or not. */
+    /** Absolute limit. */
     maxSpeed: number;
     wallRestitution: number;
   };
@@ -36,18 +50,23 @@ export interface GameConfig {
     /** Smoothing window for the velocity used in hits; makes flick timing forgiving. */
     hitVelocityWindow: number;
   };
-  hit: {
-    restitution: number;
-    /** Share of the paddle's velocity passed to the ball. */
-    momentumTransfer: number;
-    /** Share of the paddle's sideways motion dragged onto the ball. */
-    surfaceGrip: number;
-    /** Extra outgoing speed on every hit. */
-    kick: number;
-    /** Slowest speed at which the ball may leave the paddle surface. */
-    minBounceSpeed: number;
-    /** Fastest the ball may leave a hit. */
-    maxExitSpeed: number;
+  /** A hit the player timed with a tap. */
+  timedHit: HitConfig;
+  /** Any other touch: the paddle swallows most of the ball's speed. */
+  softHit: HitConfig;
+  swing: {
+    /** A tap this long before the ball arrives still makes it a timed hit. */
+    earlySeconds: number;
+    /** So does a tap this long after, which also makes up for network delay. */
+    lateSeconds: number;
+    /** A tap that hits nothing blocks the next one for this long, so hammering doesn't help. */
+    recoverySeconds: number;
+    /** Soft touches in a row before the ball slips through, so it can't just be balanced forever. */
+    maxSoftTouches: number;
+    /** Touches closer together than this are one landing, so a trembling hand isn't counted twice. */
+    landingSeconds: number;
+  };
+  contact: {
     /** The paddle behaves as if slightly convex; this is the normal's tilt at its ends. */
     crown: number;
     /** Contact must be broken for this long before the next one counts as a new hit. */
@@ -73,18 +92,14 @@ export interface GameConfig {
     zoneHeight: number;
     /** Bubbles never appear this close to the ball. */
     clearance: number;
+    /** How long the floor stays solid. */
+    floorSeconds: number;
   };
   versus: {
     /** Points needed to win a match. */
     pointsToWin: number;
     /** Break between a point and the next serve. */
     breakSeconds: number;
-  };
-  powerBoost: {
-    durationSeconds: number;
-    momentumTransfer: number;
-    kick: number;
-    maxExitSpeed: number;
   };
 }
 
@@ -114,13 +129,25 @@ export function createGameConfig(): GameConfig {
       angularFollowRate: 40,
       hitVelocityWindow: 0.02,
     },
-    hit: {
+    timedHit: {
       restitution: 1,
       momentumTransfer: 0.35,
       surfaceGrip: 0.2,
-      kick: 0,
-      minBounceSpeed: 320,
+      glide: 1,
+      // Enough to reach the ceiling, so a ball that has gone soft can be brought back into play.
+      minBounceSpeed: 650,
       maxExitSpeed: 1600,
+    },
+    softHit: {
+      restitution: 0.2,
+      momentumTransfer: 0.1,
+      surfaceGrip: 0.2,
+      glide: 0.6,
+      minBounceSpeed: 90,
+      maxExitSpeed: 350,
+    },
+    swing: { earlySeconds: 0.18, lateSeconds: 0.08, recoverySeconds: 0.5, maxSoftTouches: 3, landingSeconds: 0.35 },
+    contact: {
       crown: 4 * DEG,
       cooldown: 0.04,
     },
@@ -134,13 +161,8 @@ export function createGameConfig(): GameConfig {
       margin: 130,
       zoneHeight: 0.6,
       clearance: 220,
+      floorSeconds: 5,
     },
     versus: { pointsToWin: 5, breakSeconds: 2 },
-    powerBoost: {
-      durationSeconds: 5,
-      momentumTransfer: 0.8,
-      kick: 380,
-      maxExitSpeed: 2400,
-    },
   };
 }
