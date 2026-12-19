@@ -7,7 +7,7 @@ export type PlayerId = string;
 export type GamePhase = 'waiting' | 'ready' | 'countdown' | 'playing' | 'paused' | 'gameover';
 
 /** Actions name their intent, so one that arrives late cannot trigger something else. */
-export const ACTIONS = ['start', 'resume', 'restart', 'pause', 'boost'] as const;
+export const ACTIONS = ['start', 'resume', 'restart', 'pause', 'lobby', 'boost'] as const;
 export type ActionName = (typeof ACTIONS)[number];
 
 // ---- Phone → desktop -------------------------------------------------------
@@ -41,9 +41,22 @@ export type PlayerMessage = InputMessage | CalibrationMessage | ActionMessage;
 
 // ---- Desktop → phone -------------------------------------------------------
 
+export type GameMode = 'solo' | 'versus';
+export type SeatStatus = 'open' | 'calibrating' | 'ready' | 'lost';
+export type Side = 'you' | 'rival';
+
+/** The game as seen by one player. */
 export interface StateMessage {
   t: 'state';
   phase: GamePhase;
+  mode: GameMode;
+  /** False for someone who joined while a game was already running. */
+  inGame: boolean;
+  /** The other player's seat, whether or not they are in this game. */
+  rival: SeatStatus;
+  score: { you: number; rival: number };
+  lastPoint: Side | null;
+  winner: Side | null;
   /** Survival time in milliseconds. */
   time: number;
   /** Bonus held by the player, ready to activate. */
@@ -78,6 +91,8 @@ export type ClientMessage =
   | ControllerHello
   | Ping
   | PlayerMessage
+  /** The desktop gives a disconnected player's seat to whoever joins next. */
+  | { t: 'release-seat'; player: PlayerId }
   | { t: 'to-player'; player: PlayerId; message: StateMessage };
 
 // ---- Server → client -------------------------------------------------------

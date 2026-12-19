@@ -171,10 +171,15 @@ button:disabled {
   border-color: var(--muted);
 }
 
+.side {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .move .paddle {
   width: 40%;
   height: 0.55rem;
-  background: var(--light);
+  background: var(--player);
   border-radius: 0.2rem;
   opacity: 0.8;
 }
@@ -191,10 +196,11 @@ button:disabled {
 }
 .action span {
   position: relative;
+  padding: 0 0.6rem;
   color: var(--muted);
 }
 .action.action {
-  border-color: var(--light);
+  border-color: var(--player);
 }
 .pad.idle {
   border: 1px dashed var(--edge);

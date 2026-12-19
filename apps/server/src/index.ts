@@ -1,7 +1,7 @@
 import { createServer as createHttpServer, type RequestListener, type Server } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { fileURLToPath } from 'node:url';
-import { NETWORK } from '@tiltball/config';
+import { NETWORK, PLAYERS } from '@tiltball/config';
 import { type Certificates, ensureCertificates } from './certificates.ts';
 import { localAddresses } from './network.ts';
 import { attachRelay } from './relay.ts';
@@ -49,15 +49,22 @@ const http = createHttpServer(listener);
 const https = certificates && createHttpsServer({ key: certificates.key, cert: certificates.cert }, listener);
 
 const registry = new SessionRegistry({
-  playersPerSession: 1,
+  playersPerSession: PLAYERS.length,
   graceMs: NETWORK.sessionGraceMs,
   maxSessions: NETWORK.maxSessions,
 });
-attachRelay(https ? [http, https] : [http], registry, {
-  controllerUrl: (session) => `${controllerOrigin}${NETWORK.controllerPath}?s=${session}`,
-  certificateUrl: certificates ? `http://${lanHost}:${httpPort}${NETWORK.certificatePath}` : null,
-  secure: controllerOrigin.startsWith('https:'),
-});
+/** Never listens itself: it collects hot reload connections from both real servers. */
+const hotReload = isDev ? createHttpServer() : null;
+attachRelay(
+  https ? [http, https] : [http],
+  registry,
+  {
+    controllerUrl: (session) => `${controllerOrigin}${NETWORK.controllerPath}?s=${session}`,
+    certificateUrl: certificates ? `http://${lanHost}:${httpPort}${NETWORK.certificatePath}` : null,
+    secure: controllerOrigin.startsWith('https:'),
+  },
+  hotReload ? (request, socket, head) => hotReload.emit('upgrade', request, socket, head) : undefined,
+);
 
 function listen(server: Server, port: number, variable: string): Promise<void> {
   return new Promise((resolve) => {
@@ -74,8 +81,8 @@ function listen(server: Server, port: number, variable: string): Promise<void> {
 }
 
 try {
-  handlers = isDev
-    ? await sourceApps(http, https ?? http, publicUrl ? [new URL(publicUrl).hostname] : [])
+  handlers = hotReload
+    ? await sourceApps(hotReload, publicUrl ? [new URL(publicUrl).hostname] : [])
     : await builtApps();
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

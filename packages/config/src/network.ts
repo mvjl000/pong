@@ -20,6 +20,8 @@ export const NETWORK = {
 
   /** The host treats a phone that is connected but silent for this long as lost. */
   inputTimeoutMs: 1200,
+  /** In the lobby, a disconnected player's seat opens up again after this long. */
+  seatHoldMs: 8000,
   /** The host refreshes the phone's display at least this often while playing. */
   stateIntervalMs: 500,
 };

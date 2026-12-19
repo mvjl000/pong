@@ -27,21 +27,20 @@ export async function builtApps(): Promise<Handler[]> {
   ];
 }
 
-/** Serves both apps from source with hot reload. */
-export async function sourceApps(
-  gameServer: Server,
-  controllerServer: Server,
-  allowedHosts: string[],
-): Promise<Handler[]> {
+/**
+ * Serves both apps from source with hot reload.
+ * @param hotReload receives the WebSocket upgrades that are meant for Vite
+ */
+export async function sourceApps(hotReload: Server, allowedHosts: string[]): Promise<Handler[]> {
   const { createServer } = await import('vite');
-  const start = (name: string, server: Server) =>
+  const start = (name: string) =>
     createServer({
       root: appDir(name),
-      server: { middlewareMode: true, hmr: { server }, allowedHosts },
+      server: { middlewareMode: true, hmr: { server: hotReload }, allowedHosts },
       appType: 'spa',
     });
-  const controller = await start('controller', controllerServer);
-  const game = await start('game', gameServer);
+  const controller = await start('controller');
+  const game = await start('game');
   return [
     (request, response, next) =>
       request.url?.startsWith(NETWORK.controllerPath) ? controller.middlewares(request, response, next) : next(),

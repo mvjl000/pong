@@ -1,4 +1,7 @@
 export type PlayerId = string;
+/** One player survives as long as possible; two score against each other. */
+export type Mode = 'solo' | 'versus';
+/** `waiting` and `ready` are the lobby: not yet, or already, possible to start. */
 export type Phase = 'waiting' | 'ready' | 'countdown' | 'playing' | 'paused' | 'gameover';
 
 export interface Zone {
@@ -59,10 +62,13 @@ export interface Bubble {
 
 export interface Player {
   id: PlayerId;
-  /** The part of the arena this player's paddle may occupy. */
-  zone: Zone;
   connected: boolean;
   calibrated: boolean;
+  /** Takes part in the current game, or will in the one about to start. */
+  inGame: boolean;
+  /** The part of the arena this player's paddle may occupy. */
+  zone: Zone;
+  score: number;
   paddle: Paddle;
   storedBonus: BonusKind | null;
   activeBonus: { kind: BonusKind; ticksLeft: number } | null;
@@ -72,10 +78,14 @@ export type PauseReason = 'player' | 'connection';
 
 export interface GameState {
   phase: Phase;
+  mode: Mode;
   pauseReason: PauseReason | null;
   countdownTicks: number;
   /** Physics steps survived; excludes countdowns and pauses. */
   playTicks: number;
+  /** Who scored most recently in this match, and who won it. */
+  lastPoint: PlayerId | null;
+  winner: PlayerId | null;
   ball: Ball;
   players: Player[];
   bubbles: Bubble[];
@@ -90,6 +100,7 @@ export type GameEvent =
   | { type: 'phase'; phase: Phase }
   | { type: 'paddle-hit'; player: PlayerId; x: number; y: number; nx: number; ny: number; speed: number; boosted: boolean }
   | { type: 'wall-hit'; x: number; y: number; nx: number; ny: number; speed: number }
+  | { type: 'ball-lost'; player: PlayerId; x: number }
   | { type: 'bonus-spawned'; bubble: Bubble }
   | { type: 'bonus-collected'; player: PlayerId; bubble: Bubble }
   | { type: 'bonus-activated'; player: PlayerId; kind: BonusKind }

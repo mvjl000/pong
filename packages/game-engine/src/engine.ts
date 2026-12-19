@@ -17,15 +17,20 @@ import type {
 
 export interface EngineOptions {
   config?: GameConfig;
-  /** Players and the zone each paddle may move in; the default is one player, whole arena. */
-  players?: { id: PlayerId; zone?: Zone }[];
+  /** Everyone who could join, in the order they sit from left to right. */
+  playerIds?: PlayerId[];
   /** Returns 0..1; inject a seeded one for reproducible games. */
   random?: () => number;
 }
 
+const isReady = (player: Player) => player.connected && player.calibrated;
+
 /**
  * The whole game: rules, physics and state, with no knowledge of rendering, networking
  * or wall-clock time. Call `step()` at `config.simulation.tickRate`.
+ *
+ * Whoever is ready when a game starts takes part: alone in the whole arena, or against
+ * each other with the arena split between them.
  */
 export class GameEngine {
   readonly config: GameConfig;
@@ -34,23 +39,30 @@ export class GameEngine {
   #events: GameEvent[] = [];
   #ticksToSpawn = 0;
   #nextBubbleId = 1;
+  /** Serves go to the players in turn. */
+  #serveCount = 0;
 
-  constructor({ config = createGameConfig(), players = [{ id: 'p1' }], random = Math.random }: EngineOptions = {}) {
+  constructor({ config = createGameConfig(), playerIds = ['p1', 'p2'], random = Math.random }: EngineOptions = {}) {
     this.config = config;
     this.#random = random;
     const { width, height } = config.arena;
-    const wholeArena: Zone = { left: 0, right: width, top: 0, bottom: height };
+    const zone: Zone = { left: 0, right: width, top: 0, bottom: height };
     this.state = {
       phase: 'waiting',
+      mode: 'solo',
       pauseReason: null,
       countdownTicks: 0,
       playTicks: 0,
+      lastPoint: null,
+      winner: null,
       ball: this.#serve(),
-      players: players.map(({ id, zone = wholeArena }) => ({
+      players: playerIds.map((id) => ({
         id,
-        zone,
         connected: false,
         calibrated: false,
+        inGame: false,
+        zone,
+        score: 0,
         paddle: createPaddle(config.paddle, zone),
         storedBonus: null,
         activeBonus: null,
@@ -67,8 +79,15 @@ export class GameEngine {
     return this.state.playTicks * this.#dt;
   }
 
-  get allPlayersReady(): boolean {
-    return this.state.players.every((p) => p.connected && p.calibrated);
+  /** The players taking part in the current game, from left to right. */
+  get participants(): Player[] {
+    return this.state.players.filter((p) => p.inGame);
+  }
+
+  /** Someone is ready, and nobody who has joined is still setting up. */
+  get canStart(): boolean {
+    const { players } = this.state;
+    return players.some(isReady) && players.every((p) => isReady(p) || !p.connected);
   }
 
   player(id: PlayerId): Player | undefined {
@@ -92,31 +111,25 @@ export class GameEngine {
     player.calibrated = player.connected && (status.calibrated ?? player.calibrated);
 
     const { phase } = this.state;
-    if (phase === 'waiting' && this.allPlayersReady) this.#enter('ready');
-    else if (phase === 'ready' && !this.allPlayersReady) this.#enter('waiting');
-    else if (!player.connected) this.pause('connection');
+    if (phase === 'waiting' || phase === 'ready') this.#updateLobby();
+    else if (player.inGame && !isReady(player)) this.pause('connection');
   }
 
-  /** Starts the first game, or a new one after game over. */
+  /** Starts a game with everyone who is ready, from the lobby or after game over. */
   start(): boolean {
-    const { phase } = this.state;
-    if ((phase !== 'ready' && phase !== 'gameover') || !this.allPlayersReady) return false;
-    this.state.ball = this.#serve();
-    this.state.playTicks = 0;
-    this.state.bubbles = [];
-    for (const player of this.state.players) {
-      player.storedBonus = null;
-      player.activeBonus = null;
-      player.paddle.cooldown = player.paddle.contactHeat = player.paddle.ghost = 0;
-    }
+    const { state } = this;
+    if ((state.phase !== 'ready' && state.phase !== 'gameover') || !this.canStart) return false;
+    this.#reset();
+    this.#serveCount = this.#random() < 0.5 ? 0 : 1;
+    state.ball = this.#serve();
     this.#ticksToSpawn = this.#ticksBetween(this.config.bonus.firstSpawnSeconds);
-    this.#beginCountdown();
+    this.#beginCountdown(this.config.simulation.countdownSeconds);
     return true;
   }
 
-  /** Abandons a paused game and starts over. */
+  /** Starts over, also in the middle of a paused game. */
   restart(): boolean {
-    if (this.state.phase === 'paused' && this.allPlayersReady) this.#enter('ready');
+    if (this.state.phase === 'paused' && this.canStart && this.participants.every(isReady)) this.#enter('ready');
     return this.start();
   }
 
@@ -128,14 +141,57 @@ export class GameEngine {
   }
 
   resume(): boolean {
-    if (this.state.phase !== 'paused' || !this.allPlayersReady) return false;
-    this.#beginCountdown();
+    if (this.state.phase !== 'paused' || !this.participants.every(isReady)) return false;
+    this.#beginCountdown(this.config.simulation.countdownSeconds);
     return true;
   }
 
-  #beginCountdown(): void {
-    const { countdownSeconds, tickRate } = this.config.simulation;
-    this.state.countdownTicks = Math.round(countdownSeconds * tickRate);
+  /** Leaves a paused or finished game, so that players can join or leave. */
+  returnToLobby(): boolean {
+    if (this.state.phase !== 'paused' && this.state.phase !== 'gameover') return false;
+    this.#reset();
+    this.#enter(this.canStart ? 'ready' : 'waiting');
+    return true;
+  }
+
+  #updateLobby(): void {
+    this.#arrange();
+    const phase = this.canStart ? 'ready' : 'waiting';
+    if (phase !== this.state.phase) this.#enter(phase);
+  }
+
+  /** Gives everyone who is ready an equal share of the arena. */
+  #arrange(): void {
+    const { state, config } = this;
+    const ready = state.players.filter(isReady);
+    const isUnchanged = state.players.every((p) => p.inGame === isReady(p));
+    if (isUnchanged) return;
+    state.mode = ready.length > 1 ? 'versus' : 'solo';
+    for (const player of state.players) player.inGame = isReady(player);
+    const share = config.arena.width / ready.length;
+    ready.forEach((player, i) => {
+      player.zone = { left: share * i, right: share * (i + 1), top: 0, bottom: config.arena.height };
+      player.paddle = createPaddle(config.paddle, player.zone);
+    });
+  }
+
+  #reset(): void {
+    const { state } = this;
+    this.#arrange();
+    state.playTicks = 0;
+    state.lastPoint = null;
+    state.winner = null;
+    state.bubbles = [];
+    for (const player of state.players) {
+      player.score = 0;
+      player.storedBonus = null;
+      player.activeBonus = null;
+      player.paddle.cooldown = player.paddle.contactHeat = player.paddle.ghost = 0;
+    }
+  }
+
+  #beginCountdown(seconds: number): void {
+    this.state.countdownTicks = Math.round(seconds * this.config.simulation.tickRate);
     this.#enter('countdown');
   }
 
@@ -154,7 +210,7 @@ export class GameEngine {
 
   command(id: PlayerId, command: PlayerCommand): void {
     const player = this.player(id);
-    if (!player || this.state.phase === 'paused') return;
+    if (!player?.inGame || this.state.phase === 'paused') return;
     switch (command.type) {
       case 'move':
         moveTarget(this.config.paddle, player.zone, player.paddle, command.dx, command.dy);
@@ -183,7 +239,7 @@ export class GameEngine {
   step(): void {
     const { state } = this;
     if (state.phase === 'paused') return;
-    for (const { paddle, zone } of state.players) {
+    for (const { paddle, zone } of this.participants) {
       stepPaddle(this.config.paddle, zone, paddle, this.#dt);
     }
     if (state.phase === 'countdown') {
@@ -192,13 +248,34 @@ export class GameEngine {
       this.#stepBall();
       this.#stepBonuses();
       state.playTicks++;
-      if (state.ball.y - this.config.ball.radius > this.config.arena.height) this.#enter('gameover');
+      if (state.ball.y - this.config.ball.radius > this.config.arena.height) this.#loseBall();
     }
+  }
+
+  /** Solo, losing the ball ends the game. In a match it costs whoever's side it fell on. */
+  #loseBall(): void {
+    const { state } = this;
+    const { participants } = this;
+    const loser = participants.find((p) => state.ball.x < p.zone.right) ?? participants.at(-1)!;
+    this.#events.push({ type: 'ball-lost', player: loser.id, x: state.ball.x });
+    if (state.mode === 'solo') return this.#enter('gameover');
+
+    const { pointsToWin, breakSeconds } = this.config.versus;
+    for (const player of participants) {
+      if (player === loser) continue;
+      player.score++;
+      state.lastPoint = player.id;
+      if (player.score >= pointsToWin) state.winner = player.id;
+    }
+    if (state.winner) return this.#enter('gameover');
+    state.ball = this.#serve();
+    this.#beginCountdown(breakSeconds);
   }
 
   #stepBall(): void {
     const { config, state } = this;
-    const { ball, players } = state;
+    const { ball } = state;
+    const players = this.participants;
     const dt = this.#dt;
     moveBall(config, ball, dt);
 
@@ -233,7 +310,7 @@ export class GameEngine {
 
   #stepBonuses(): void {
     const { config, state } = this;
-    for (const player of state.players) {
+    for (const player of this.participants) {
       if (player.activeBonus && --player.activeBonus.ticksLeft <= 0) {
         this.#events.push({ type: 'bonus-expired', player: player.id, kind: player.activeBonus.kind });
         player.activeBonus = null;
@@ -288,7 +365,11 @@ export class GameEngine {
   #serve(): Ball {
     const { arena, ball } = this.config;
     const x = arena.width / 2;
-    const angle = this.#between(-ball.serveSpread, ball.serveSpread);
+    // Always at an angle in a match, so that it clearly goes to one side.
+    const angle =
+      this.state?.mode === 'versus'
+        ? this.#between(ball.serveSpread * 0.4, ball.serveSpread) * (this.#serveCount++ % 2 ? 1 : -1)
+        : this.#between(-ball.serveSpread, ball.serveSpread);
     return {
       x,
       y: ball.serveY,

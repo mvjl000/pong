@@ -53,6 +53,13 @@ header {
   gap: 0.6rem;
 }
 
+.status-seat {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: 1rem;
+}
+
 .dot {
   width: 0.55rem;
   height: 0.55rem;
@@ -76,12 +83,12 @@ main {
 
 .stage,
 .overlay,
-.timer {
+.backdrop {
   position: absolute;
   inset: 0;
 }
 
-.timer {
+.backdrop {
   display: grid;
   place-items: center;
   font-size: min(20vw, 34vh);
@@ -90,6 +97,13 @@ main {
   /* Present at a glance, but never competing with the ball. */
   color: #1b2437;
   user-select: none;
+}
+.backdrop.scores {
+  grid-template-columns: 1fr 1fr;
+  font-size: min(30vw, 50vh);
+}
+.backdrop.scores span {
+  color: color-mix(in srgb, var(--player) 17%, var(--ground));
 }
 
 .overlay {
@@ -113,7 +127,7 @@ main {
 /* Leaves the lower arena free, so the paddle can be tried out. */
 .panel.high {
   align-self: start;
-  margin-top: 14vh;
+  margin-top: 6vh;
   padding-block: 1.4rem;
 }
 .panel h1 {
@@ -136,19 +150,79 @@ main {
   color: var(--ball);
 }
 
-.pairing {
-  max-width: 46rem;
+.winner {
+  color: var(--player);
+}
+
+.lobby {
+  width: min(46rem, 94%);
+  max-width: none;
   text-align: left;
 }
-.pairing-main {
+.lobby-main {
   display: flex;
   gap: 2rem;
   align-items: center;
 }
-.pairing .url {
-  font-size: 0.85rem;
-  overflow-wrap: anywhere;
-  user-select: all;
+.lobby-side {
+  flex: 1;
+  min-width: 0;
+}
+/* Once someone can try out their paddle, get out of its way. */
+.lobby.high .qr {
+  width: 11rem;
+}
+.lobby button.primary {
+  margin-top: 1rem;
+}
+.seats {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 1rem;
+  padding: 0;
+  list-style: none;
+}
+.seat {
+  display: flex;
+  gap: 1rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px dashed var(--edge);
+  border-radius: 0.4rem;
+}
+.seat strong {
+  flex: none;
+  font-weight: 600;
+  color: var(--muted);
+}
+.seat span {
+  margin-left: auto;
+  text-align: right;
+  color: var(--muted);
+}
+.seat.calibrating,
+.seat.ready {
+  border: 1px solid color-mix(in srgb, var(--player) 55%, var(--ground));
+}
+.seat.ready {
+  background: color-mix(in srgb, var(--player) 12%, transparent);
+}
+.seat.calibrating strong,
+.seat.ready strong {
+  color: var(--player);
+}
+.seat.ready span {
+  color: var(--light);
+}
+footer {
+  margin-top: 1.2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--edge);
+}
+footer:empty {
+  display: none;
+}
+footer .link {
+  margin-top: 0.6rem;
 }
 .warning {
   color: var(--ball) !important;
@@ -164,11 +238,6 @@ main {
   width: 9rem;
 }
 
-details {
-  margin-top: 1.6rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--edge);
-}
 summary {
   cursor: pointer;
 }
@@ -220,9 +289,6 @@ button.link {
 button.link:hover {
   color: var(--light);
 }
-header button.link {
-  margin: 0;
-}
 :focus-visible {
   outline: 2px solid var(--ball);
   outline-offset: 3px;
@@ -235,6 +301,15 @@ header button.link {
 }
 
 .countdown {
+  display: grid;
+  justify-items: center;
+}
+.countdown p {
+  font-size: 2.2rem;
+  font-weight: 650;
+  color: var(--player);
+}
+.count {
   font-size: min(26vw, 46vh);
   line-height: 1;
   font-weight: 700;
@@ -251,7 +326,7 @@ header button.link {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .countdown {
+  .count {
     animation: none;
   }
 }

@@ -1,7 +1,10 @@
+import { playerIdentity } from '@tiltball/config';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { GameHost, HostSnapshot } from '../host/GameHost.ts';
-import { Pairing } from './Pairing.tsx';
+import { Lobby } from './Lobby.tsx';
 import { formatTime } from './time.ts';
+
+const colorOf = (id: string) => ({ '--player': playerIdentity(id).color }) as React.CSSProperties;
 
 export function App({ host }: { host: GameHost }) {
   const snapshot = useSyncExternalStore(host.store.subscribe, host.store.get);
@@ -14,19 +17,15 @@ export function App({ host }: { host: GameHost }) {
     void host.mount(stage.current);
   }, [host]);
 
-  const { phase } = snapshot;
+  const usesMouse = snapshot.seats.some((s) => s.byMouse);
   return (
-    <div className={`app ${snapshot.controls === 'mouse' && phase === 'playing' ? 'hide-cursor' : ''}`}>
+    <div className={`app ${usesMouse && snapshot.phase === 'playing' ? 'hide-cursor' : ''}`}>
       <header>
         <span className="wordmark">Tiltball</span>
-        <ControlStatus host={host} snapshot={snapshot} />
+        <Status snapshot={snapshot} />
       </header>
       <main>
-        {(phase === 'playing' || phase === 'paused') && (
-          <div className="timer" aria-hidden="true">
-            {formatTime(snapshot.timeMs)}
-          </div>
-        )}
+        <Backdrop snapshot={snapshot} />
         <div className="stage" ref={stage} />
         <div className="overlay">
           <Overlay host={host} snapshot={snapshot} />
@@ -36,34 +35,54 @@ export function App({ host }: { host: GameHost }) {
   );
 }
 
-function ControlStatus({ host, snapshot }: { host: GameHost; snapshot: HostSnapshot }) {
-  if (snapshot.controls === 'mouse') {
+function Status({ snapshot }: { snapshot: HostSnapshot }) {
+  if (!snapshot.online) {
     return (
-      <div className="status">
-        <span>Mouse and keyboard</span>
-        <button className="link" onClick={() => host.setControls('phone')}>
-          Use a phone
-        </button>
+      <div className="status" role="status">
+        <span className="dot lost" />
+        Connecting to server
       </div>
     );
   }
-  const label = !snapshot.online
-    ? 'Connecting to server'
-    : { absent: 'No phone', calibrating: 'Phone calibrating', ready: 'Phone connected', lost: 'Phone lost' }[
-        snapshot.phone
-      ];
+  const text = { open: 'open', calibrating: 'setting up', ready: 'ready', lost: 'disconnected' };
   return (
     <div className="status" role="status">
-      <span className={`dot ${snapshot.online ? snapshot.phone : 'lost'}`} />
-      {label}
+      {snapshot.seats.map((seat) => (
+        <span key={seat.id} className="status-seat">
+          <span className={`dot ${seat.status}`} />
+          {playerIdentity(seat.id).name} {text[seat.status]}
+        </span>
+      ))}
     </div>
   );
 }
 
-function Overlay({ host, snapshot }: { host: GameHost; snapshot: HostSnapshot }) {
-  const { phase, controls } = snapshot;
-  const byMouse = controls === 'mouse';
+/** The time or score, large but faint behind the play. */
+function Backdrop({ snapshot }: { snapshot: HostSnapshot }) {
+  const { phase, mode, seats, timeMs } = snapshot;
+  const isRunning = phase === 'playing' || phase === 'paused';
+  if (mode === 'versus' && (isRunning || phase === 'countdown')) {
+    return (
+      <div className="backdrop scores" aria-hidden="true">
+        {seats.map((seat) => (
+          <span key={seat.id} style={colorOf(seat.id)}>
+            {seat.score}
+          </span>
+        ))}
+      </div>
+    );
+  }
+  if (mode === 'solo' && isRunning) {
+    return (
+      <div className="backdrop" aria-hidden="true">
+        {formatTime(timeMs)}
+      </div>
+    );
+  }
+  return null;
+}
 
+function Overlay({ host, snapshot }: { host: GameHost; snapshot: HostSnapshot }) {
   if (snapshot.replaced) {
     return (
       <div className="panel">
@@ -72,76 +91,104 @@ function Overlay({ host, snapshot }: { host: GameHost; snapshot: HostSnapshot })
       </div>
     );
   }
-  switch (phase) {
+  switch (snapshot.phase) {
     case 'waiting':
-      return <Pairing host={host} snapshot={snapshot} />;
     case 'ready':
-      return (
-        <div className="panel high">
-          <h1>Ready</h1>
-          <p>
-            Keep the ball from falling out of the bottom.{' '}
-            {byMouse
-              ? 'Move with the mouse, turn with A and D or the wheel, and click to use a boost.'
-              : 'Slide your left thumb to move, tilt the phone to turn.'}
-          </p>
-          <button className="primary" onClick={() => host.proceed()}>
-            Start
-          </button>
-          <p className="hint">{byMouse ? 'or press Space' : 'or tap Start on the phone'}</p>
-        </div>
-      );
+      return <Lobby host={host} snapshot={snapshot} />;
     case 'countdown':
       return (
-        <div className="countdown" key={snapshot.countdown}>
-          {snapshot.countdown}
+        <div className="countdown">
+          <div className="count" key={snapshot.countdown}>
+            {snapshot.countdown}
+          </div>
+          {snapshot.lastPoint && (
+            <p style={colorOf(snapshot.lastPoint)}>Point for {playerIdentity(snapshot.lastPoint).name}</p>
+          )}
         </div>
       );
     case 'playing':
       return null;
-    case 'paused': {
-      const phoneMissing = !byMouse && snapshot.phone !== 'ready';
-      return (
-        <div className="panel">
-          <h1>Paused</h1>
-          {phoneMissing ? (
-            <p role="status">
-              {snapshot.phone === 'calibrating'
-                ? 'Phone connected. Calibrate it to carry on.'
-                : 'Lost the phone. Unlock it and keep the controller page open; it reconnects by itself.'}
-            </p>
-          ) : (
-            <p>{snapshot.pauseReason === 'connection' ? 'The phone is back.' : 'Take your time.'}</p>
-          )}
-          <div className="actions">
-            <button className="primary" disabled={phoneMissing} onClick={() => host.proceed()}>
-              Resume
-            </button>
-            <button disabled={phoneMissing} onClick={() => host.restart()}>
-              Start over
-            </button>
-          </div>
-        </div>
-      );
-    }
-    case 'gameover': {
-      const phoneMissing = !byMouse && snapshot.phone !== 'ready';
-      return (
-        <div className="panel">
+    case 'paused':
+      return <Paused host={host} snapshot={snapshot} />;
+    case 'gameover':
+      return <GameOver host={host} snapshot={snapshot} />;
+  }
+}
+
+function Paused({ host, snapshot }: { host: GameHost; snapshot: HostSnapshot }) {
+  const missing = snapshot.seats.find((s) => s.inGame && s.status !== 'ready');
+  const name = missing && playerIdentity(missing.id).name;
+  return (
+    <div className="panel">
+      <h1>Paused</h1>
+      <p role="status">
+        {missing
+          ? missing.status === 'calibrating'
+            ? `${name} is back. Calibrate the phone to carry on.`
+            : `Lost ${name}’s phone. Unlock it and keep the controller page open; it reconnects by itself.`
+          : snapshot.pauseReason === 'connection'
+            ? 'Everyone is back.'
+            : 'Take your time.'}
+      </p>
+      <div className="actions">
+        <button className="primary" disabled={Boolean(missing)} onClick={() => host.proceed()}>
+          Resume
+        </button>
+        <button disabled={Boolean(missing) || !snapshot.canStart} onClick={() => host.restart()}>
+          Start over
+        </button>
+        <button onClick={() => host.returnToLobby()}>Lobby</button>
+      </div>
+    </div>
+  );
+}
+
+function GameOver({ host, snapshot }: { host: GameHost; snapshot: HostSnapshot }) {
+  const { seats, mode, winner, canStart } = snapshot;
+  const nextMode = seats.filter((s) => s.status === 'ready').length > 1 ? 'versus' : 'solo';
+  const settingUp = seats.find((s) => s.status === 'calibrating');
+  const newcomer = seats.find((s) => !s.inGame && s.status === 'ready');
+
+  const hint = settingUp
+    ? `${playerIdentity(settingUp.id).name} is setting up`
+    : !canStart
+      ? 'Waiting for a phone to reconnect'
+      : newcomer
+        ? `${playerIdentity(newcomer.id).name} has joined`
+        : 'or use the phone';
+  return (
+    <div className="panel">
+      {winner ? (
+        <>
+          <h1 style={colorOf(winner)} className="winner">
+            {playerIdentity(winner).name} wins
+          </h1>
+          <p className="result">
+            {seats.map((seat, i) => (
+              <span key={seat.id}>
+                {i > 0 && ' : '}
+                <span style={colorOf(seat.id)} className="winner">
+                  {seat.score}
+                </span>
+              </span>
+            ))}
+          </p>
+        </>
+      ) : (
+        <>
           <h1>You lasted</h1>
           <p className="result">{formatTime(snapshot.timeMs)}</p>
-          <button className="primary" disabled={phoneMissing} onClick={() => host.proceed()}>
-            Play again
-          </button>
-          <p className="hint" role="status">
-            {phoneMissing
-              ? 'Waiting for the phone to reconnect'
-              : byMouse
-                ? 'or press Space'
-                : 'or tap Play again on the phone'}
-          </p>
-        </div>
-      );
-    }
-  }
+        </>
+      )}
+      <div className="actions">
+        <button className="primary" disabled={!canStart} onClick={() => host.proceed()}>
+          {!canStart || nextMode === mode ? 'Play again' : nextMode === 'versus' ? 'Start match' : 'Play solo'}
+        </button>
+        <button onClick={() => host.returnToLobby()}>Lobby</button>
+      </div>
+      <p className="hint" role="status">
+        {hint}
+      </p>
+    </div>
+  );
 }

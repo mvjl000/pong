@@ -1,8 +1,8 @@
-import { CONTROLLER_INPUT } from '@tiltball/config';
-import type { ActionName } from '@tiltball/protocol';
-import { useEffect, useRef, useState } from 'react';
+import { CONTROLLER_INPUT, playerIdentity, PLAYERS } from '@tiltball/config';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { DragTracker, TapDetector } from '../input/touch.ts';
 import type { Controller, ControllerSnapshot } from '../session/Controller.ts';
+import { padMode } from './padMode.ts';
 import { Settings } from './Settings.tsx';
 import { useFrame } from './useFrame.ts';
 import { usePad } from './usePad.ts';
@@ -16,20 +16,32 @@ export function PlayScreen({ controller, snapshot }: Props) {
   const [showSettings, setShowSettings] = useState(false);
   const { game, connection, hostConnected, touchOnly } = snapshot;
   const isOnline = connection === 'joined' && hostConnected;
-  const status =
-    connection !== 'joined' ? 'Reconnecting…' : hostConnected ? 'Connected' : 'Waiting for the computer…';
+  const { name, color } = playerIdentity(snapshot.player);
+  const status = connection !== 'joined' ? 'Reconnecting…' : hostConnected ? name : 'Waiting for the computer…';
+  const isVersus = game?.mode === 'versus' && game.inGame;
+  const canLeave = game?.inGame && (game.phase === 'paused' || game.phase === 'gameover');
 
   return (
-    <div className="play">
+    <div className="play" style={{ '--player': isVersus ? color : 'var(--light)' } as CSSProperties}>
       <div className="bar">
         <span className="status" role="status">
           <span className={`dot ${isOnline ? 'on' : ''}`} />
           {status}
+          {isOnline && isVersus && (
+            <span className="side">
+              {snapshot.player === PLAYERS[0]!.id ? 'left' : 'right'}
+              {game.phase !== 'waiting' && game.phase !== 'ready' && ` · ${game.score.you} : ${game.score.rival}`}
+            </span>
+          )}
         </span>
         <button onClick={() => controller.calibrate()}>{touchOnly ? 'Level paddle' : 'Calibrate'}</button>
-        <button disabled={game?.phase !== 'playing'} onClick={() => controller.act('pause')}>
-          Pause
-        </button>
+        {canLeave ? (
+          <button onClick={() => controller.act('lobby')}>Lobby</button>
+        ) : (
+          <button disabled={game?.phase !== 'playing' || !game.inGame} onClick={() => controller.act('pause')}>
+            Pause
+          </button>
+        )}
         <button
           onClick={() => {
             controller.act('pause');
@@ -80,45 +92,17 @@ function MovePad({ controller }: { controller: Controller }) {
   );
 }
 
-type Mode =
-  | { kind: 'action'; name: ActionName; title: string; note?: string }
-  | { kind: 'boost-ready' }
-  | { kind: 'boost-active' }
-  | { kind: 'idle'; title: string; note?: string };
-
-function currentMode({ game, touchOnly }: ControllerSnapshot, isOnline: boolean): Mode {
-  if (!isOnline || !game) return { kind: 'idle', title: 'Hold on', note: 'Reconnecting' };
-  switch (game.phase) {
-    case 'ready':
-      return { kind: 'action', name: 'start', title: 'Start' };
-    case 'paused':
-      return { kind: 'action', name: 'resume', title: 'Resume', note: 'Paused' };
-    case 'gameover':
-      // Rounded down, like the time on the desktop.
-      return {
-        kind: 'action',
-        name: 'restart',
-        title: 'Play again',
-        note: `${(Math.floor(game.time / 100) / 10).toFixed(1)} seconds`,
-      };
-    case 'countdown':
-      return { kind: 'idle', title: 'Get ready' };
-    case 'playing':
-      if (game.active) return { kind: 'boost-active' };
-      if (game.stored) return { kind: 'boost-ready' };
-      return { kind: 'idle', title: 'No boost', note: touchOnly ? 'Drag to turn' : 'Hit the ball into a bubble' };
-    case 'waiting':
-      return { kind: 'idle', title: 'One moment' };
-  }
-}
-
 function ActionPad({ controller, snapshot, isOnline }: Props & { isOnline: boolean }) {
   const [tap] = useState(() => new TapDetector(CONTROLLER_INPUT.tap));
   const [drag] = useState(() => new DragTracker());
   const [isTouched, setTouched] = useState(false);
   const fill = useRef<HTMLDivElement>(null);
   const seconds = useRef<HTMLElement>(null);
-  const mode = currentMode(snapshot, isOnline);
+  const mode = padMode(snapshot.game, {
+    isOnline,
+    touchOnly: snapshot.touchOnly,
+    rivalId: PLAYERS.find((p) => p.id !== snapshot.player)!.id,
+  });
   const hasExpired = useJustExpired(snapshot);
 
   const pad = usePad<HTMLDivElement>({

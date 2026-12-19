@@ -1,8 +1,15 @@
 # Tiltball
 
-A ball-and-paddle arcade game for the desktop browser, played with a phone. Slide your left
-thumb to move the paddle, tilt the phone to turn it, and tap with your right thumb to use a
-boost. Keep the ball from falling out of the open bottom for as long as you can.
+A ball-and-paddle arcade game for the desktop browser, played with one or two phones. Slide your
+left thumb to move the paddle, tilt the phone to turn it, and tap with your right thumb to use a
+boost.
+
+- **Solo:** keep the ball from falling out of the open bottom for as long as you can.
+- **Match:** each player has half of the arena. If the ball falls on your side, the other player
+  scores. First to five points wins.
+
+The mode follows from who has joined. Scan the code to enter the lobby, then start alone, or wait for
+a second player to scan the same code. Someone who joins during a game waits for the next one.
 
 ## Run it
 
@@ -17,8 +24,9 @@ pnpm dev
 ```
 
 Open <http://localhost:8080> on the computer and scan the QR code with the phone. Both have to
-be on the same network. To try the game without a phone, choose mouse and keyboard below the
-code: mouse to move, A and D or the wheel to turn, click to boost, Space to start, P to pause.
+be on be on the same network. To try the game without a phone, or to play against one, choose mouse and
+keyboard below the code: mouse to move, A and D or the wheel to turn, click to boost, Space to
+start, P to pause.
 
 For a faster production build, run `pnpm build` once and then `pnpm start`.
 
@@ -64,7 +72,8 @@ The iOS Simulator has no motion sensor, so verify these by hand after changing i
 - Tilting the phone towards or away from you does not turn the paddle.
 - The paddle is steady while the phone is held still, and follows quick tilts without lag.
 - Moving, tilting and boosting work at the same time.
-- Locking the phone pauses the game, and unlocking it reconnects.
+- Locking a phone pauses the game, and unlocking it reconnects.
+- With two phones, each one controls only its own paddle, and input stays smooth on both.
 
 ## How it fits together
 
@@ -75,7 +84,7 @@ phone ◀──state── server (relay) ◀── desktop
 
 | Path | Purpose |
 | --- | --- |
-| `apps/game` | Desktop app. `GameHost` runs the loop and connects engine, network and renderer. |
+| `apps/game` | Desktop app. `GameHost` runs the loop and connects engine, network and renderer. A `Seat` tracks each player's phone. |
 | `apps/controller` | Phone app: touch, tilt, calibration, input sending. |
 | `apps/server` | Sessions, message relay, HTTPS certificates. Serves both apps. Holds no game state. |
 | `packages/game-engine` | Rules and physics. No DOM, rendering, network or clock. |
@@ -85,6 +94,8 @@ phone ◀──state── server (relay) ◀── desktop
 
 - **The desktop decides everything.** The phone sends input only, as running totals with sequence
   numbers. A late or lost message therefore never loses movement or makes the paddle jump.
+- **A seat belongs to a phone, not to a connection.** A phone that drops out gets its seat back when it
+  returns. In the lobby, an abandoned seat opens up again after eight seconds.
 - **Physics runs at a fixed 240 steps per second**, independent of the frame rate. The ball is
   swept through the paddle's moving frame, so neither can pass through the other.
 - **React never sees a physics step.** PixiJS draws from engine state; React gets a snapshot about
@@ -114,9 +125,12 @@ Three values shape the game beyond the basics. Set the first two to 0 to switch 
 of the engine. Effects adjust how the paddle hits; the physics code stays as it is. The desktop and
 phone apps still need a look and a label for it.
 
-**Two players:** the engine already takes a list of players, each with a paddle, bonus, connection
-state and movement zone. Still to do: raise `playersPerSession` in `apps/server/src/index.ts`,
-handle more than `p1` in `GameHost`, and decide the rules for winning.
+**Match rules:** points to win and the break between points are under `versus` in the game config. What
+happens when the ball is lost is decided in one place, `#loseBall` in `engine.ts`.
+
+**More than two players:** add them to `PLAYERS` in `packages/config/src/players.ts`. The server then
+offers more seats, and the engine splits the arena evenly. The lobby texts, scores and messages to the
+phone still assume a single rival.
 
 ## Tests
 

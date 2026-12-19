@@ -88,13 +88,19 @@ describe('relay over real sockets', () => {
     expect(await host.next('from-player')).toEqual({ t: 'from-player', player: 'p1', message: input });
 
     const state = {
-      t: 'state', phase: 'playing', time: 10, stored: 'power-boost', active: null, remaining: 0, duration: 5000,
+      t: 'state', phase: 'playing', mode: 'versus', inGame: true, rival: 'lost', score: { you: 2, rival: 1 },
+      lastPoint: 'you', winner: null, time: 10, stored: 'power-boost', active: null, remaining: 0, duration: 5000,
     } as const;
     await host.send({ t: 'to-player', player: 'p1', message: state });
     expect(await phone.next('state')).toEqual(state);
 
     phone.close();
     expect(await host.next('player.presence')).toMatchObject({ connected: false });
+  });
+
+  it('refuses sockets on other paths instead of leaving them hanging', async () => {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/elsewhere`);
+    await new Promise((resolve) => socket.once('error', resolve));
   });
 
   it('ignores malformed and out-of-role messages', async () => {
@@ -105,7 +111,10 @@ describe('relay over real sockets', () => {
     await phone.send('garbage');
     await phone.send({
       t: 'to-player', player: 'p1',
-      message: { t: 'state', phase: 'gameover', time: 0, stored: null, active: null, remaining: 0, duration: 0 },
+      message: {
+        t: 'state', phase: 'gameover', mode: 'solo', inGame: true, rival: 'open', score: { you: 0, rival: 0 },
+        lastPoint: null, winner: null, time: 0, stored: null, active: null, remaining: 0, duration: 0,
+      },
     });
     await phone.send({ t: 'action', name: 'boost' });
     // Only the valid action arrives, and the connection survived the rest.

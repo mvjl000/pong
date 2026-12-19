@@ -74,6 +74,12 @@ export interface GameConfig {
     /** Bubbles never appear this close to the ball. */
     clearance: number;
   };
+  versus: {
+    /** Points needed to win a match. */
+    pointsToWin: number;
+    /** Break between a point and the next serve. */
+    breakSeconds: number;
+  };
   powerBoost: {
     durationSeconds: number;
     momentumTransfer: number;
@@ -129,6 +135,7 @@ export function createGameConfig(): GameConfig {
       zoneHeight: 0.6,
       clearance: 220,
     },
+    versus: { pointsToWin: 5, breakSeconds: 2 },
     powerBoost: {
       durationSeconds: 5,
       momentumTransfer: 0.8,

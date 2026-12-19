@@ -31,12 +31,22 @@ export class Game {
     return this.engine.state.players[0]!;
   }
 
+  get rival() {
+    return this.engine.state.players[1]!;
+  }
+
   get paddle(): Paddle {
     return this.player.paddle;
   }
 
   connect(): this {
     this.engine.setPlayerStatus('p1', { connected: true, calibrated: true });
+    return this;
+  }
+
+  /** Adds the second player. */
+  connectRival(): this {
+    this.engine.setPlayerStatus('p2', { connected: true, calibrated: true });
     return this;
   }
 

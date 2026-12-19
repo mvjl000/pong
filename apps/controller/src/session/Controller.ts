@@ -1,6 +1,6 @@
 import { ReconnectingSocket, Store } from '@tiltball/client';
-import { CONTROLLER_INPUT, type ControllerSettings, DEFAULT_CONTROLLER_SETTINGS, NETWORK } from '@tiltball/config';
-import type { ActionName, ErrorCode, ServerMessage, StateMessage } from '@tiltball/protocol';
+import { CONTROLLER_INPUT, type ControllerSettings, DEFAULT_CONTROLLER_SETTINGS, NETWORK, PLAYERS } from '@tiltball/config';
+import type { ActionName, ErrorCode, PlayerId, ServerMessage, StateMessage } from '@tiltball/protocol';
 import { paddleAngle } from '../input/tiltMath.ts';
 import { TiltSensor } from '../input/TiltSensor.ts';
 import { loadSettings, saveSettings } from './settings.ts';
@@ -17,6 +17,8 @@ export interface ControllerSnapshot {
   connection: Connection;
   error: ErrorCode | 'no-session' | null;
   hostConnected: boolean;
+  /** The seat this phone was given. */
+  player: PlayerId;
   tilt: TiltStatus;
   /** The player chose to turn the paddle by touch instead of tilting. */
   touchOnly: boolean;
@@ -33,6 +35,7 @@ export class Controller {
     connection: 'connecting',
     error: null,
     hostConnected: false,
+    player: PLAYERS[0]!.id,
     tilt: 'off',
     touchOnly: false,
     calibrated: false,
@@ -219,7 +222,7 @@ export class Controller {
         this.#stream = Math.floor(Math.random() * 2 ** 31);
         this.#sequence = 0;
         this.#x = this.#y = 0;
-        this.store.set({ connection: 'joined', error: null, hostConnected: message.host });
+        this.store.set({ connection: 'joined', error: null, hostConnected: message.host, player: message.player });
         this.#sendCalibration();
         break;
       case 'host.presence':

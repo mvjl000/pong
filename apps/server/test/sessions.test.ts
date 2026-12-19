@@ -76,6 +76,45 @@ describe('SessionRegistry', () => {
     expect(join(session.id, oldToken).joined).toBe('session-full');
   });
 
+  it('seats two phones and routes to each separately', () => {
+    registry = new SessionRegistry({ playersPerSession: 2, graceMs: 1000, maxSessions: 3 });
+    const { session, peer } = host();
+    const first = mustJoin(session.id);
+    const second = mustJoin(session.id);
+    expect([first.slot.player, second.slot.player]).toEqual(['p1', 'p2']);
+    expect(join(session.id).joined).toBe('session-full');
+
+    peer.received = [];
+    registry.relayToHost(session, second.slot, second.peer, input);
+    expect(peer.received).toEqual([{ t: 'from-player', player: 'p2', message: input }]);
+
+    const state = {
+      t: 'state', phase: 'ready', mode: 'versus', inGame: true, rival: 'ready', score: { you: 0, rival: 0 },
+      lastPoint: null, winner: null, time: 0, stored: null, active: null, remaining: 0, duration: 5000,
+    } as const;
+    registry.relayToPlayer(session, peer, 'p2', state);
+    expect(second.peer.received).toEqual([state]);
+    expect(first.peer.received).toEqual([]);
+
+    // Player 1 leaves and returns: same seat, while player 2 is untouched.
+    registry.leaveController(session, first.slot, first.peer);
+    expect(mustJoin(session.id, first.slot.token).slot.player).toBe('p1');
+    expect(second.peer.closed).toBe(false);
+  });
+
+  it('hands a released seat to the next phone, but never one in use', () => {
+    registry = new SessionRegistry({ playersPerSession: 2, graceMs: 1000, maxSessions: 3 });
+    const { session, peer } = host();
+    const first = mustJoin(session.id);
+    registry.releaseSlot(session, peer, 'p1');
+    expect(mustJoin(session.id).slot.player).toBe('p2');
+    registry.leaveController(session, first.slot, first.peer);
+    registry.releaseSlot(session, new FakePeer(), 'p1');
+    expect(session.slots).toHaveLength(2);
+    registry.releaseSlot(session, peer, 'p1');
+    expect(mustJoin(session.id).slot.player).toBe('p1');
+  });
+
   it('keeps the phone paired while the host reloads', () => {
     const first = host();
     const phone = mustJoin(first.session.id);

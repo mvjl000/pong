@@ -111,13 +111,21 @@ export class SessionRegistry {
     if (session.host === peer) session.slots.find((s) => s.player === player)?.peer?.send(message);
   }
 
+  /** Forgets a player who has left, if the host no longer keeps their place. */
+  releaseSlot(session: Session, peer: Peer, player: PlayerId): void {
+    if (session.host !== peer) return;
+    session.slots = session.slots.filter((s) => s.player !== player || s.peer);
+  }
+
   #freeSlot(session: Session): Slot | undefined {
-    if (session.slots.length < this.#options.playersPerSession) {
-      const slot: Slot = { player: `p${session.slots.length + 1}`, token: createToken(), peer: null };
+    for (let seat = 1; seat <= this.#options.playersPerSession; seat++) {
+      const player = `p${seat}`;
+      if (session.slots.some((s) => s.player === player)) continue;
+      const slot: Slot = { player, token: createToken(), peer: null };
       session.slots.push(slot);
       return slot;
     }
-    // A phone that left without a trace gives up its place to the next one.
+    // Once every place has been handed out, a phone that left gives up its own to the next one.
     const vacant = session.slots.find((s) => !s.peer);
     if (vacant) vacant.token = createToken();
     return vacant;

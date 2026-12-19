@@ -10,8 +10,8 @@ const ERRORS: Record<NonNullable<ControllerSnapshot['error']>, { title: string; 
     text: 'It may have been closed. Scan the code on your computer again; if it is just reloading, this page reconnects.',
   },
   'session-full': {
-    title: 'Another phone is playing',
-    text: 'Close the controller on the other phone, then try again.',
+    title: 'Both places are taken',
+    text: 'Close the controller on one of the other phones, then try again.',
     retry: true,
   },
   replaced: { title: 'Open in another tab', text: 'The controller is running in a newer tab. You can close this one.' },

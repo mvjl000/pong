@@ -1,4 +1,5 @@
-import type { Server } from 'node:http';
+import type { IncomingMessage, Server } from 'node:http';
+import type { Duplex } from 'node:stream';
 import { NETWORK } from '@tiltball/config';
 import { type ClientMessage, parseClientMessage, type ServerMessage } from '@tiltball/protocol';
 import { type WebSocket, WebSocketServer } from 'ws';
@@ -10,8 +11,18 @@ export interface ControllerLinks {
   secure: boolean;
 }
 
-/** Serves the game's WebSocket on every given HTTP(S) server. */
-export function attachRelay(servers: Server[], registry: SessionRegistry, links: ControllerLinks): void {
+export type UpgradeHandler = (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
+
+/**
+ * Serves the game's WebSocket on every given HTTP(S) server. Connections to other paths go to
+ * `onOther`, and are refused by default: left unanswered, they would hold up the browser.
+ */
+export function attachRelay(
+  servers: Server[],
+  registry: SessionRegistry,
+  links: ControllerLinks,
+  onOther: UpgradeHandler = (_request, socket) => socket.destroy(),
+): void {
   const sockets = new WebSocketServer({
     noServer: true,
     maxPayload: NETWORK.maxMessageBytes,
@@ -20,8 +31,7 @@ export function attachRelay(servers: Server[], registry: SessionRegistry, links:
 
   for (const server of servers) {
     server.on('upgrade', (request, socket, head) => {
-      // Leave other paths alone: in development Vite's hot reload shares this server.
-      if (request.url?.split('?')[0] !== NETWORK.socketPath) return;
+      if (request.url?.split('?')[0] !== NETWORK.socketPath) return onOther(request, socket, head);
       sockets.handleUpgrade(request, socket, head, (ws) => serve(ws, registry, links));
     });
   }
@@ -80,6 +90,7 @@ function serve(ws: WebSocket, registry: SessionRegistry, links: ControllerLinks)
     return {
       onMessage: (message) => {
         if (message.t === 'to-player') registry.relayToPlayer(session, peer, message.player, message.message);
+        if (message.t === 'release-seat') registry.releaseSlot(session, peer, message.player);
       },
       onClose: () => registry.leaveHost(session, peer),
     };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GameEngine, paddleExtents } from '../src/index.ts';
+import { paddleExtents } from '../src/index.ts';
 import { Game } from './helpers.ts';
 
 describe('arena constraints', () => {
@@ -45,21 +45,12 @@ describe('arena constraints', () => {
     });
   });
 
-  it('keeps each player in their own zone', () => {
-    const engine = new GameEngine({
-      players: [
-        { id: 'p1', zone: { left: 0, right: 800, top: 0, bottom: 900 } },
-        { id: 'p2', zone: { left: 800, right: 1600, top: 0, bottom: 900 } },
-      ],
-    });
-    engine.setPlayerStatus('p1', { connected: true, calibrated: true });
-    expect(engine.state.phase).toBe('waiting');
-    engine.setPlayerStatus('p2', { connected: true, calibrated: true });
-    expect(engine.state.phase).toBe('ready');
-    engine.command('p1', { type: 'move', dx: 9999, dy: 0 });
-    engine.command('p2', { type: 'move', dx: -9999, dy: 0 });
-    for (let i = 0; i < 500; i++) engine.step();
-    expect(engine.player('p1')!.paddle.x).toBeCloseTo(695, 0);
-    expect(engine.player('p2')!.paddle.x).toBeCloseTo(905, 0);
+  it('keeps each player in their own half', () => {
+    const game = new Game().connect().connectRival();
+    game.engine.command('p1', { type: 'move', dx: 9999, dy: 0 });
+    game.engine.command('p2', { type: 'move', dx: -9999, dy: 0 });
+    game.seconds(2);
+    expect(game.paddle.x).toBeCloseTo(695, 0);
+    expect(game.rival.paddle.x).toBeCloseTo(905, 0);
   });
 });
