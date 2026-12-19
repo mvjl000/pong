@@ -35,7 +35,43 @@ body {
 }
 
 #root {
+  position: relative;
   height: 100dvh;
+  --inset-top: env(safe-area-inset-top);
+  --inset-right: env(safe-area-inset-right);
+  --inset-bottom: env(safe-area-inset-bottom);
+  --inset-left: env(safe-area-inset-left);
+}
+
+.controls {
+  height: 100%;
+}
+/* The page is upright but the phone is held sideways, so its edges trade places too. */
+.turned-right,
+.turned-left {
+  position: absolute;
+  width: 100dvh;
+  height: 100vw;
+  transform-origin: 0 0;
+}
+.turned-right {
+  top: 0;
+  left: 100%;
+  transform: rotate(90deg);
+  --inset-top: env(safe-area-inset-right);
+  /* Keeps the thumb off Safari's address bar and the swipe that leaves the app. */
+  --inset-right: calc(env(safe-area-inset-bottom) + 1.25rem);
+  --inset-bottom: env(safe-area-inset-left);
+  --inset-left: env(safe-area-inset-top);
+}
+.turned-left {
+  top: 100%;
+  left: 0;
+  transform: rotate(-90deg);
+  --inset-top: env(safe-area-inset-left);
+  --inset-right: env(safe-area-inset-top);
+  --inset-bottom: env(safe-area-inset-right);
+  --inset-left: calc(env(safe-area-inset-bottom) + 1.25rem);
 }
 
 button {
@@ -70,8 +106,8 @@ button:disabled {
   justify-content: center;
   gap: 0.9rem;
   height: 100%;
-  padding: max(1rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right))
-    max(1rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
+  padding: max(1rem, var(--inset-top)) max(1.5rem, var(--inset-right))
+    max(1rem, var(--inset-bottom)) max(1.5rem, var(--inset-left));
   text-align: center;
 }
 .message h1 {
@@ -86,23 +122,8 @@ button:disabled {
   text-wrap: pretty;
 }
 
-.rotate-hint {
-  width: 3.2rem;
-  height: 5.6rem;
-  margin-top: 1rem;
-  border: 3px solid var(--light);
-  border-radius: 0.6rem;
-  animation: turn 2.4s ease-in-out infinite;
-}
-@keyframes turn {
-  0%,
-  25% {
-    transform: none;
-  }
-  60%,
-  100% {
-    transform: rotate(-90deg);
-  }
+.message .tip {
+  font-size: 0.85rem;
 }
 
 .level {
@@ -124,8 +145,8 @@ button:disabled {
   grid-template: auto minmax(0, 1fr) / 1.5fr 1fr;
   gap: 0.6rem;
   height: 100%;
-  padding: max(0.5rem, env(safe-area-inset-top)) max(0.6rem, env(safe-area-inset-right))
-    max(0.6rem, env(safe-area-inset-bottom)) max(0.6rem, env(safe-area-inset-left));
+  padding: max(0.5rem, var(--inset-top)) max(0.6rem, var(--inset-right))
+    max(0.6rem, var(--inset-bottom)) max(0.6rem, var(--inset-left));
 }
 
 .bar {
@@ -303,7 +324,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
   background: var(--ground);
 }
 .settings label {
@@ -325,11 +346,4 @@ button:disabled {
 }
 .settings .row {
   margin-top: 0.8rem;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rotate-hint {
-    animation: none;
-    transform: rotate(-90deg);
-  }
 }

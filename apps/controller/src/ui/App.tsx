@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useRef, useSyncExternalStore } from 'react';
+import { facing } from '../input/watchFacing.ts';
 import type { Controller, ControllerSnapshot } from '../session/Controller.ts';
 import { PlayScreen } from './PlayScreen.tsx';
 import { useFrame } from './useFrame.ts';
@@ -20,9 +21,8 @@ const ERRORS: Record<NonNullable<ControllerSnapshot['error']>, { title: string; 
 
 export function App({ controller }: { controller: Controller }) {
   const snapshot = useSyncExternalStore(controller.store.subscribe, controller.store.get);
-  const isPortrait = useMediaQuery('(orientation: portrait)');
+  const { turn } = useSyncExternalStore(facing.subscribe, facing.get);
   useWakeLock();
-  useEffect(() => controller.setSuspended(isPortrait), [controller, isPortrait]);
 
   const { error } = snapshot;
   if (error) {
@@ -33,22 +33,29 @@ export function App({ controller }: { controller: Controller }) {
       </Message>
     );
   }
-  if (isPortrait) {
-    return (
-      <Message
-        title="Turn your phone sideways"
-        text="If the screen doesn’t follow, switch off rotation lock in Control Centre."
-      >
-        <div className="rotate-hint" aria-hidden="true" />
-      </Message>
-    );
-  }
-  if (snapshot.connection === 'connecting') return <Message title="Connecting…" text="Looking for your game." />;
-  if (!snapshot.calibrated) return <Setup controller={controller} snapshot={snapshot} />;
-  return <PlayScreen controller={controller} snapshot={snapshot} />;
+  return (
+    <div className={`controls ${turn === 0 ? '' : turn > 0 ? 'turned-right' : 'turned-left'}`}>
+      {snapshot.connection === 'connecting' ? (
+        <Message title="Connecting…" text="Looking for your game." />
+      ) : snapshot.calibrated ? (
+        <PlayScreen controller={controller} snapshot={snapshot} />
+      ) : (
+        <Setup controller={controller} snapshot={snapshot} canFlip={turn === 0} />
+      )}
+    </div>
+  );
 }
 
-function Setup({ controller, snapshot }: { controller: Controller; snapshot: ControllerSnapshot }) {
+function Setup({
+  controller,
+  snapshot,
+  canFlip,
+}: {
+  controller: Controller;
+  snapshot: ControllerSnapshot;
+  /** The browser turns along with the phone, so tilting may flip it. */
+  canFlip: boolean;
+}) {
   const level = useRef<HTMLDivElement>(null);
   useFrame(() => {
     if (level.current) level.current.style.transform = `rotate(${controller.rawTilt}rad)`;
@@ -77,6 +84,9 @@ function Setup({ controller, snapshot }: { controller: Controller; snapshot: Con
           <button className="primary" onClick={() => controller.calibrate()}>
             Calibrate
           </button>
+          {canFlip && (
+            <p className="tip">Tip: switch on rotation lock, so that tilting can’t flip the screen.</p>
+          )}
         </Message>
       );
     case 'denied':
@@ -111,18 +121,6 @@ function Message({ title, text, children }: { title: string; text: string; child
       {children}
     </div>
   );
-}
-
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(() => matchMedia(query).matches);
-  useEffect(() => {
-    const list = matchMedia(query);
-    const update = () => setMatches(list.matches);
-    update();
-    list.addEventListener('change', update);
-    return () => list.removeEventListener('change', update);
-  }, [query]);
-  return matches;
 }
 
 /** Tilting alone doesn't count as using the phone, so keep the screen from locking. */

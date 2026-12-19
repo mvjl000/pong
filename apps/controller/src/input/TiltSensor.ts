@@ -1,6 +1,7 @@
 import { CONTROLLER_INPUT } from '@tiltball/config';
 import { OneEuroFilter } from './OneEuroFilter.ts';
 import { sideElevation } from './tiltMath.ts';
+import { facing } from './watchFacing.ts';
 
 export type SensorAccess = 'granted' | 'denied' | 'unavailable';
 
@@ -11,10 +12,8 @@ interface PermissionGate {
 
 const gate = (): PermissionGate => (window.DeviceOrientationEvent ?? {}) as PermissionGate;
 
-function screenAngle(): number {
-  // `window.orientation` covers iOS before 16.4.
-  return screen.orientation?.angle ?? (window as { orientation?: number }).orientation ?? 0;
-}
+/** While the browser flips, the angle can be wrong for a moment. */
+const SETTLE_MS = 300;
 
 /** Reads the phone's sideways tilt, smoothed and relative to a calibrated neutral position. */
 export class TiltSensor {
@@ -23,7 +22,8 @@ export class TiltSensor {
   #recent: { time: number; elevation: number }[] = [];
   #smoothed = 0;
   #neutral = 0;
-  #lastAngle: number | null = null;
+  #angle: number | null = null;
+  #angleChangedAt: number | null = null;
   #onFirstReading: (() => void) | null = null;
 
   constructor(onChange: () => void) {
@@ -72,14 +72,8 @@ export class TiltSensor {
 
   #read = (event: DeviceOrientationEvent): void => {
     if (event.beta === null || event.gamma === null) return;
-    const angle = screenAngle();
-    if (angle !== this.#lastAngle) {
-      // The screen turned, so "right" is now a different edge of the phone.
-      this.#lastAngle = angle;
-      this.#filter.reset();
-      this.#recent = [];
-    }
     const time = performance.now();
+    const angle = this.#settledAngle(time);
     const elevation = sideElevation(event.beta, event.gamma, angle);
     this.#recent = this.#recent.filter((r) => time - r.time < CONTROLLER_INPUT.calibrationWindowMs);
     this.#recent.push({ time, elevation });
@@ -87,4 +81,19 @@ export class TiltSensor {
     this.#onFirstReading?.();
     this.#onChange();
   };
+
+  #settledAngle(time: number): number {
+    const { angle } = facing.get();
+    if (this.#angle === null || angle === this.#angle) {
+      this.#angleChangedAt = null;
+      return (this.#angle = angle);
+    }
+    this.#angleChangedAt ??= time;
+    if (time - this.#angleChangedAt < SETTLE_MS) return this.#angle;
+    // The phone is held the other way round, so "right" is now a different edge of it.
+    this.#angleChangedAt = null;
+    this.#filter.reset();
+    this.#recent = [];
+    return (this.#angle = angle);
+  }
 }

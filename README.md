@@ -58,6 +58,8 @@ Safari shares motion data only over trusted HTTPS. The server creates its own ce
 3. Go to Settings → General → About → **Certificate Trust Settings** and switch on
    *Tiltball local development CA*.
 4. Scan the main code, turn the phone sideways, allow motion access and calibrate.
+   Switch on rotation lock, so that tilting can't flip the screen: the controls stay sideways by
+   themselves, with the charging port on the right.
 
 The private key never leaves `.certs/` (ignored by git), and the certificate is valid only for
 private network addresses, so it cannot be used to impersonate a website. To undo the setup,
@@ -78,14 +80,17 @@ PUBLIC_URL=https://your-tunnel.example.com pnpm dev
 | The address in the QR code is wrong | `LAN_IP=192.168.1.20 pnpm dev` |
 | Safari warns about the certificate | Step 3 above is separate from installing the profile and easy to miss. |
 | Motion access was refused | Close Safari completely, then scan again. Or choose to play with touch only. |
-| The screen doesn't turn | Switch off rotation lock in Control Centre. |
+| The controls are upside down | With rotation lock on, hold the phone with the charging port on the right. |
 | A port is taken | `PORT=9000 HTTPS_PORT=9443 pnpm dev` |
 
 ### Checks that need a real phone
 
 The iOS Simulator has no motion sensor, so verify these by hand after changing input code:
 
-- Raising the right side turns the paddle counterclockwise, in both landscape directions.
+- Raising the right side turns the paddle counterclockwise, in both landscape directions and with
+  rotation lock on.
+- With rotation lock off, tilting until the browser flips doesn't stop the game or jolt the paddle.
+- With rotation lock on, Safari's address bar and the swipe to leave the app stay out of the thumb's way.
 - Tilting the phone towards or away from you does not turn the paddle.
 - The paddle is steady while the phone is held still, and follows quick tilts without lag.
 - Moving, tilting and hitting work at the same time.

@@ -6,7 +6,7 @@ import type { Controller, ControllerSnapshot } from '../session/Controller.ts';
 import { padMode } from './padMode.ts';
 import { Settings } from './Settings.tsx';
 import { useFrame } from './useFrame.ts';
-import { usePad } from './usePad.ts';
+import { type PadTouch, usePad } from './usePad.ts';
 
 interface Props {
   controller: Controller;
@@ -103,16 +103,16 @@ function MovePad({ controller, effects }: { controller: Controller; effects: Eff
   const paddle = useRef<HTMLDivElement>(null);
   const isFlipped = effects.some((e) => e.kind === 'flip');
 
-  const release = (event: PointerEvent) => {
-    drag.up(event.pointerId);
+  const release = ({ id }: PadTouch) => {
+    drag.up(id);
     setTouched(false);
   };
   const pad = usePad<HTMLDivElement>({
-    down: (event) => {
-      if (drag.down(event.pointerId, event.clientX, event.clientY)) setTouched(true);
+    down: (touch) => {
+      if (drag.down(touch.id, touch.x, touch.y)) setTouched(true);
     },
-    move: (event) => {
-      const movement = drag.move(event.pointerId, event.clientX, event.clientY);
+    move: (touch) => {
+      const movement = drag.move(touch.id, touch.x, touch.y);
       if (movement) controller.move(movement.dx, movement.dy);
     },
     up: release,
@@ -142,27 +142,27 @@ function ActionPad({ controller, snapshot, isOnline }: Props & { isOnline: boole
   const effects = mode.kind === 'swing' ? (snapshot.game?.effects ?? []) : [];
 
   const pad = usePad<HTMLDivElement>({
-    down: (event) => {
+    down: (touch) => {
       if (mode.kind === 'swing') controller.act('swing');
       // The end of a swing must not press whatever the pad has turned into since.
-      else tap.down(event.pointerId, event.clientX, event.clientY, event.timeStamp);
-      drag.down(event.pointerId, event.clientX, event.clientY);
+      else tap.down(touch.id, touch.x, touch.y, touch.time);
+      drag.down(touch.id, touch.x, touch.y);
       setTouched(true);
     },
-    move: (event) => {
-      tap.move(event.pointerId, event.clientX, event.clientY);
-      const movement = drag.move(event.pointerId, event.clientX, event.clientY);
+    move: (touch) => {
+      tap.move(touch.id, touch.x, touch.y);
+      const movement = drag.move(touch.id, touch.x, touch.y);
       if (movement) controller.turn(movement.dx);
     },
-    up: (event) => {
-      drag.up(event.pointerId);
+    up: (touch) => {
+      drag.up(touch.id);
       setTouched(false);
-      if (!tap.up(event.pointerId, event.clientX, event.clientY, event.timeStamp)) return;
+      if (!tap.up(touch.id, touch.x, touch.y, touch.time)) return;
       if (mode.kind === 'action') controller.act(mode.name);
     },
-    cancel: (event) => {
-      drag.up(event.pointerId);
-      tap.cancel(event.pointerId);
+    cancel: (touch) => {
+      drag.up(touch.id);
+      tap.cancel(touch.id);
       setTouched(false);
     },
   });

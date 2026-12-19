@@ -54,9 +54,6 @@ export class Controller {
   #touchAngle = 0;
   #lastSent = 0;
   #dirty = false;
-  #suspended = false;
-  /** Last angle sent, held while suspended. */
-  #heldAngle = 0;
 
   constructor() {
     if (!this.#session) {
@@ -160,14 +157,7 @@ export class Controller {
     this.#socket?.send({ t: 'action', name });
   }
 
-  /** While the phone is upright the paddle holds still and the game pauses. */
-  setSuspended(suspended: boolean): void {
-    if (suspended && !this.#suspended) this.act('pause');
-    this.#suspended = suspended;
-  }
-
   #inputChanged(): void {
-    if (this.#suspended) return;
     this.#dirty = true;
     if (performance.now() - this.#lastSent >= CONTROLLER_INPUT.minSendIntervalMs) this.#sendInput();
   }
@@ -176,7 +166,6 @@ export class Controller {
     const socket = this.#socket;
     if (!socket || this.store.get().connection !== 'joined' || socket.backlog > MAX_BACKLOG_BYTES) return;
     if (document.hidden) return;
-    if (!this.#suspended) this.#heldAngle = this.angle;
     this.#dirty = false;
     this.#lastSent = performance.now();
     socket.send({
@@ -185,7 +174,7 @@ export class Controller {
       s: ++this.#sequence,
       x: Math.round(this.#x * 10) / 10,
       y: Math.round(this.#y * 10) / 10,
-      a: Math.round(this.#heldAngle * 1e4) / 1e4,
+      a: Math.round(this.angle * 1e4) / 1e4,
     });
   }
 
