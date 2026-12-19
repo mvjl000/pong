@@ -1,5 +1,5 @@
 import { type GameConfig, playerIdentity } from '@tiltball/config';
-import { type Bubble, type EffectKind, type GameEngine, type GameEvent, isHarmful, isTrap, type Player } from '@tiltball/game-engine';
+import { type Bubble, type EffectKind, type GameEngine, type GameEvent, isHarmful, type Player } from '@tiltball/game-engine';
 import { Application, Container, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
 import { Flashes } from './Flashes.ts';
 import { barGlowTexture, glowTexture } from './textures.ts';
@@ -18,7 +18,7 @@ const playerColor = (id: string) => Number.parseInt(playerIdentity(id).color.sli
 /** Mixes a colour towards black. */
 const darken = (color: number, strength: number) =>
   [16, 8, 0].reduce((sum, shift) => sum | (Math.round(((color >> shift) & 255) * strength) << shift), 0);
-const bubbleColor = (kind: EffectKind) => (isTrap(kind) ? COLORS.harm : COLORS.effect);
+const bubbleColor = (kind: EffectKind) => (isHarmful(kind) ? COLORS.harm : COLORS.effect);
 /** Brightness of something that is about to run out, 0.2..1. */
 const expiryBlink = (secondsLeft: number) => (secondsLeft < 1.5 ? 0.6 + 0.4 * Math.cos(secondsLeft * 14) : 1);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -126,14 +126,14 @@ export class Renderer {
       case 'effect-collected': {
         const { x, y } = event.bubble;
         const { kind } = event.bubble;
-        const color = isTrap(kind) ? COLORS.harm : this.#effectColor(event.player);
+        const color = isHarmful(kind) ? COLORS.harm : this.#effectColor(event.player);
         this.#flashes.ring(x, y, color, 34, 120, 0.5);
         this.#flashes.sparks(x, y, 0, -1, color, 8, 110);
         this.#flashes.sparks(x, y, 0, 1, color, 8, 110);
         // Draws the eye from the bubble to what has just happened to the paddle.
         const paddle = this.#engine.player(event.target)?.paddle;
         if (paddle && kind !== 'floor') {
-          this.#flashes.ring(paddle.x, paddle.y, isHarmful(kind) ? COLORS.harm : color, 30, 170, 0.5);
+          this.#flashes.ring(paddle.x, paddle.y, color, 30, 170, 0.5);
         }
         break;
       }
@@ -466,7 +466,7 @@ const EFFECT_ICONS: Record<EffectKind, (graphics: Graphics, r: number) => Graphi
       .poly([1.0 * r, 0.44 * r, 0.4 * r, 0, 0.4 * r, 0.88 * r]),
 };
 
-/** Makes a trap look like a mine, so that telling it apart doesn't depend on colour. */
+/** Makes a harmful bubble look like a mine, so that telling it apart doesn't depend on colour. */
 function drawSpikes(radius: number, color: number): Graphics {
   const graphics = new Graphics();
   for (let i = 0; i < 8; i++) {
@@ -489,7 +489,7 @@ class BubbleView {
     const r = radius * 0.52;
     const icon = EFFECT_ICONS[kind](new Graphics(), r).fill(this.#color);
     this.view.addChild(glow, this.#ring, icon);
-    if (isTrap(kind)) this.view.addChild(drawSpikes(radius, this.#color));
+    if (isHarmful(kind)) this.view.addChild(drawSpikes(radius, this.#color));
   }
 
   draw(bubble: Bubble, tickRate: number, time: number): void {

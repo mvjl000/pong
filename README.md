@@ -17,8 +17,10 @@ second, so hammering doesn't help.
   - Solid floor: the ball bounces off your floor for five seconds. In a match it protects only your own
     half, and shows your colour.
   - Long paddle: half as long again for ten seconds.
-  - Short paddle: half as long for ten seconds. Its bubble is red with spikes; steer clear of it.
+  - Short paddle: half as long for ten seconds. Steer clear of it.
   - Flip: swaps your opponent's left and right for four seconds. Only appears in a match.
+
+  Harmful effects have a red bubble with spikes. Short paddle harms you, flip harms your opponent.
 
 The mode follows from who has joined. Scan the code to enter the lobby, then start alone, or wait for
 a second player to scan the same code. Someone who joins during a game waits for the next one.
