@@ -1,6 +1,7 @@
 import {
   ACTIONS,
   type ActionName,
+  type BonusState,
   type ClientMessage,
   type GameMode,
   type GamePhase,
@@ -21,7 +22,6 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isId = (v: unknown): v is string => typeof v === 'string' && ID.test(v);
 const isOptionalId = (v: unknown): v is string | undefined => v === undefined || isId(v);
-const isIdOrNull = (v: unknown): v is string | null => v === null || isId(v);
 
 const isOneOf = <T extends string>(options: readonly T[], v: unknown): v is T => options.includes(v as T);
 
@@ -51,10 +51,21 @@ function toPlayerMessage(m: Fields): PlayerMessage | null {
   }
 }
 
+function toBonuses(value: unknown): BonusState[] | null {
+  if (!Array.isArray(value)) return null;
+  const bonuses: BonusState[] = [];
+  for (const item of value as (Fields | null)[]) {
+    if (!isId(item?.kind) || !isNumber(item.remaining) || !isNumber(item.duration)) return null;
+    bonuses.push({ kind: item.kind, remaining: item.remaining, duration: item.duration });
+  }
+  return bonuses;
+}
+
 function toStateMessage(value: unknown): StateMessage | null {
   if (typeof value !== 'object' || value === null) return null;
   const m = value as Fields;
   const score = m.score as Fields | null | undefined;
+  const bonuses = toBonuses(m.bonuses);
   return m.t === 'state' &&
     isOneOf(PHASES, m.phase) &&
     isOneOf(MODES, m.mode) &&
@@ -66,9 +77,7 @@ function toStateMessage(value: unknown): StateMessage | null {
     (m.winner === null || isOneOf(SIDES, m.winner)) &&
     isNumber(m.time) &&
     typeof m.lastChance === 'boolean' &&
-    isIdOrNull(m.active) &&
-    isNumber(m.remaining) &&
-    isNumber(m.duration)
+    bonuses
     ? {
         t: 'state',
         phase: m.phase,
@@ -80,9 +89,7 @@ function toStateMessage(value: unknown): StateMessage | null {
         winner: m.winner,
         time: m.time,
         lastChance: m.lastChance,
-        active: m.active,
-        remaining: m.remaining,
-        duration: m.duration,
+        bonuses,
       }
     : null;
 }

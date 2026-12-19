@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ClientMessage, ServerMessage } from '@tiltball/protocol';
+import type { ClientMessage, ServerMessage, StateMessage } from '@tiltball/protocol';
 import { WebSocket } from 'ws';
 import { attachRelay } from '../src/relay.ts';
 import { SessionRegistry } from '../src/sessions.ts';
@@ -87,10 +87,11 @@ describe('relay over real sockets', () => {
     await phone.send(input);
     expect(await host.next('from-player')).toEqual({ t: 'from-player', player: 'p1', message: input });
 
-    const state = {
+    const state: StateMessage = {
       t: 'state', phase: 'playing', mode: 'versus', inGame: true, rival: 'lost', score: { you: 2, rival: 1 },
-      lastPoint: 'you', winner: null, time: 10, lastChance: true, active: 'floor', remaining: 1200, duration: 5000,
-    } as const;
+      lastPoint: 'you', winner: null, time: 10, lastChance: true, 
+      bonuses: [{ kind: 'floor', remaining: 1200, duration: 5000 }, { kind: 'long', remaining: 9000, duration: 10000 }],
+    };
     await host.send({ t: 'to-player', player: 'p1', message: state });
     expect(await phone.next('state')).toEqual(state);
 
@@ -109,11 +110,12 @@ describe('relay over real sockets', () => {
     const phone = await new Client(port).send({ t: 'controller.hello', session });
     await phone.next('controller.welcome');
     await phone.send('garbage');
+    await host.send(JSON.stringify({ t: 'to-player', player: 'p1', message: { t: 'state', bonuses: [null] } }));
     await phone.send({
       t: 'to-player', player: 'p1',
       message: {
         t: 'state', phase: 'gameover', mode: 'solo', inGame: true, rival: 'open', score: { you: 0, rival: 0 },
-        lastPoint: null, winner: null, time: 0, lastChance: false, active: null, remaining: 0, duration: 0,
+        lastPoint: null, winner: null, time: 0, lastChance: false, bonuses: [],
       },
     });
     await phone.send({ t: 'action', name: 'swing' });

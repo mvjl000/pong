@@ -83,7 +83,7 @@ export class GameEngine {
         zone,
         score: 0,
         paddle: createPaddle(config.paddle, zone),
-        activeBonus: null,
+        bonuses: {},
       })),
       bubbles: [],
     };
@@ -204,7 +204,8 @@ export class GameEngine {
     state.bubbles = [];
     for (const player of state.players) {
       player.score = 0;
-      player.activeBonus = null;
+      player.bonuses = {};
+      player.paddle.width = this.config.paddle.width;
       player.paddle.contactHeat = player.paddle.ghost = 0;
       player.paddle.broken = false;
       settle(player.paddle);
@@ -264,8 +265,9 @@ export class GameEngine {
   step(): void {
     const { state } = this;
     if (state.phase === 'paused') return;
-    for (const { paddle, zone } of this.participants) {
-      stepPaddle(this.config.paddle, zone, paddle, this.#dt);
+    for (const { paddle, zone, bonuses } of this.participants) {
+      const length = this.config.paddle.width * (bonuses.long ? this.config.bonus.longPaddleFactor : 1);
+      stepPaddle(this.config.paddle, zone, paddle, length, this.#dt);
     }
     if (state.phase === 'countdown') {
       if (--state.countdownTicks <= 0) this.#enter('playing');
@@ -339,7 +341,7 @@ export class GameEngine {
     }
 
     const floors = players
-      .filter((p) => p.activeBonus?.kind === 'floor')
+      .filter((p) => p.bonuses.floor)
       .map((p): Floor => ({ owner: p.id, left: p.zone.left, right: p.zone.right }));
     collideWithWalls(config, ball, floors, (contact, floorOf) => {
       // Too late to change a hit once the ball has gone on to something else.
@@ -373,9 +375,11 @@ export class GameEngine {
   #stepBonuses(): void {
     const { config, state } = this;
     for (const player of this.participants) {
-      if (player.activeBonus && --player.activeBonus.ticksLeft <= 0) {
-        this.#events.push({ type: 'bonus-expired', player: player.id, kind: player.activeBonus.kind });
-        player.activeBonus = null;
+      for (const kind of BONUS_KINDS) {
+        const bonus = player.bonuses[kind];
+        if (!bonus || --bonus.ticksLeft > 0) continue;
+        delete player.bonuses[kind];
+        this.#events.push({ type: 'bonus-expired', player: player.id, kind });
       }
     }
 
@@ -387,7 +391,7 @@ export class GameEngine {
       if (owner && distance <= reach) {
         // Collecting the same one again starts its time over.
         const totalTicks = Math.round(BONUS_SECONDS[bubble.kind](config) * config.simulation.tickRate);
-        owner.activeBonus = { kind: bubble.kind, ticksLeft: totalTicks, totalTicks };
+        owner.bonuses[bubble.kind] = { ticksLeft: totalTicks, totalTicks };
         this.#events.push({ type: 'bonus-collected', player: owner.id, bubble });
         return false;
       }

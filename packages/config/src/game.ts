@@ -44,6 +44,8 @@ export interface GameConfig {
     height: number;
     maxSpeed: number;
     maxAngularSpeed: number;
+    /** How fast its length changes when a bonus starts or ends, in units per second. */
+    resizeSpeed: number;
     /** How tightly the paddle follows its target, per second. Higher is snappier. */
     followRate: number;
     angularFollowRate: number;
@@ -94,6 +96,9 @@ export interface GameConfig {
     clearance: number;
     /** How long the floor stays solid. */
     floorSeconds: number;
+    /** How long the paddle stays longer, and by how much. */
+    longPaddleSeconds: number;
+    longPaddleFactor: number;
   };
   versus: {
     /** Points needed to win a match. */
@@ -125,6 +130,7 @@ export function createGameConfig(): GameConfig {
       height: 18,
       maxSpeed: 2400,
       maxAngularSpeed: 14,
+      resizeSpeed: 500,
       followRate: 45,
       angularFollowRate: 40,
       hitVelocityWindow: 0.02,
@@ -162,6 +168,8 @@ export function createGameConfig(): GameConfig {
       zoneHeight: 0.6,
       clearance: 220,
       floorSeconds: 5,
+      longPaddleSeconds: 10,
+      longPaddleFactor: 1.5,
     },
     versus: { pointsToWin: 5, breakSeconds: 2 },
   };

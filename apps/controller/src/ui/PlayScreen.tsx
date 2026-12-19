@@ -54,7 +54,7 @@ export function PlayScreen({ controller, snapshot }: Props) {
           Settings
         </button>
       </div>
-      <MovePad controller={controller} />
+      <MovePad controller={controller} isLong={game?.bonuses.some((b) => b.kind === 'long') ?? false} />
       <ActionPad controller={controller} snapshot={snapshot} isOnline={isOnline} />
       {showSettings && (
         <Settings controller={controller} settings={snapshot.settings} onClose={() => setShowSettings(false)} />
@@ -63,7 +63,30 @@ export function PlayScreen({ controller, snapshot }: Props) {
   );
 }
 
-function MovePad({ controller }: { controller: Controller }) {
+const BONUS_NAMES: Record<string, string> = { floor: 'Solid floor', long: 'Long paddle' };
+
+/** Counts down on its own between updates from the desktop. */
+function BonusTimer({ controller, kind }: { controller: Controller; kind: string }) {
+  const fill = useRef<HTMLDivElement>(null);
+  const text = useRef<HTMLSpanElement>(null);
+  useFrame(() => {
+    const { game, gameAt } = controller.store.get();
+    const bonus = game?.bonuses.find((b) => b.kind === kind);
+    if (!bonus || !fill.current || !text.current) return;
+    const elapsed = game?.phase === 'playing' ? performance.now() - gameAt : 0;
+    const remaining = Math.max(0, bonus.remaining - elapsed);
+    fill.current.style.transform = `scaleX(${remaining / bonus.duration})`;
+    text.current.textContent = `${BONUS_NAMES[kind] ?? 'Bonus'} ${(remaining / 1000).toFixed(1)}`;
+  });
+  return (
+    <div className="bonus">
+      <div ref={fill} className="fill" />
+      <span ref={text} />
+    </div>
+  );
+}
+
+function MovePad({ controller, isLong }: { controller: Controller; isLong: boolean }) {
   const [drag] = useState(() => new DragTracker());
   const [isTouched, setTouched] = useState(false);
   const paddle = useRef<HTMLDivElement>(null);
@@ -89,7 +112,7 @@ function MovePad({ controller }: { controller: Controller }) {
 
   return (
     <div ref={pad} className={`pad move ${isTouched ? 'touched' : ''}`}>
-      <div ref={paddle} className="paddle" />
+      <div ref={paddle} className={`paddle ${isLong ? 'long' : ''}`} />
       <span className="label">Slide to move</span>
     </div>
   );
@@ -99,14 +122,12 @@ function ActionPad({ controller, snapshot, isOnline }: Props & { isOnline: boole
   const [tap] = useState(() => new TapDetector(CONTROLLER_INPUT.tap));
   const [drag] = useState(() => new DragTracker());
   const [isTouched, setTouched] = useState(false);
-  const fill = useRef<HTMLDivElement>(null);
-  const seconds = useRef<HTMLSpanElement>(null);
   const mode = padMode(snapshot.game, {
     isOnline,
     touchOnly: snapshot.touchOnly,
     rivalId: PLAYERS.find((p) => p.id !== snapshot.player)!.id,
   });
-  const hasBonus = mode.kind === 'swing' && Boolean(snapshot.game?.active);
+  const bonuses = mode.kind === 'swing' ? (snapshot.game?.bonuses ?? []) : [];
 
   const pad = usePad<HTMLDivElement>({
     down: (event) => {
@@ -134,23 +155,15 @@ function ActionPad({ controller, snapshot, isOnline }: Props & { isOnline: boole
     },
   });
 
-  useFrame(() => {
-    const { game, gameAt } = controller.store.get();
-    if (!game?.active || !fill.current || !seconds.current) return;
-    const elapsed = game.phase === 'playing' ? performance.now() - gameAt : 0;
-    const remaining = Math.max(0, game.remaining - elapsed);
-    fill.current.style.transform = `scaleX(${remaining / game.duration})`;
-    seconds.current.textContent = `Solid floor ${(remaining / 1000).toFixed(1)}`;
-  });
-
   return (
     <div ref={pad} className={`pad action ${mode.kind} ${mode.kind === 'swing' && mode.urgent ? 'urgent' : ''} ${isTouched ? 'touched' : ''}`} role="button">
       <strong>{mode.title}</strong>
       {mode.note && <span>{mode.note}</span>}
-      {hasBonus && (
-        <div className="bonus">
-          <div ref={fill} className="fill" />
-          <span ref={seconds} />
+      {bonuses.length > 0 && (
+        <div className="bonuses">
+          {bonuses.map(({ kind }) => (
+            <BonusTimer key={kind} controller={controller} kind={kind} />
+          ))}
         </div>
       )}
     </div>

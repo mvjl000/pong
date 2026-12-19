@@ -12,8 +12,9 @@ second, so hammering doesn't help.
 - **Solo:** keep the ball from falling out of the open bottom for as long as you can.
 - **Match:** each player has half of the arena. If the ball falls on your side, the other player
   scores. First to five points wins.
-- **Bonus:** hit the ball into a bubble and your floor turns solid for five seconds. In a match it
-  protects only your own half, and shows your colour.
+- **Bonuses:** hit the ball into a bubble to collect it. One makes your floor solid for five seconds; in
+  a match it protects only your own half, and shows your colour. The other makes your paddle half as
+  long again for ten seconds. Both can work at the same time.
 
 The mode follows from who has joined. Scan the code to enter the lobby, then start alone, or wait for
 a second player to scan the same code. Someone who joins during a game waits for the next one.
@@ -138,9 +139,9 @@ Three values shape the game beyond the basics. Set the first two to 0 to switch 
 
 **Another bonus:** add its name to `BonusKind` in `types.ts` and its duration to `bonuses.ts` in the
 engine. The engine then spawns it, hands it to whoever hit the ball last and counts it down. Give it an
-effect by checking `activeBonus.kind` where it matters, as `#stepBall` does for the solid floor. The
-bubble's icon is in `Renderer.ts` and the label on the phone in `PlayScreen.tsx`; both still assume the
-floor is the only bonus.
+effect by checking the player's `bonuses` where it matters, as `#stepBall` does for the solid floor and
+`step` for the long paddle. The bubble's icon is under `BONUS_ICONS` in `Renderer.ts`, and the name on
+the phone under `BONUS_NAMES` in `PlayScreen.tsx`.
 
 **Sounds:** they are generated in `apps/game/src/audio/synth.ts`, without audio files. `SoundEffects.ts`
 decides which game event plays what, and loudness is in `packages/config/src/sound.ts`.

@@ -268,9 +268,11 @@ export class GameHost {
           winner: side(state.winner),
           time: Math.round(survivalSeconds * 1000),
           lastChance: this.#isLastChance(you.id),
-          active: you.activeBonus?.kind ?? null,
-          remaining: Math.round(((you.activeBonus?.ticksLeft ?? 0) / tickRate) * 1000),
-          duration: Math.round(((you.activeBonus?.totalTicks ?? 0) / tickRate) * 1000),
+          bonuses: Object.entries(you.bonuses).map(([kind, { ticksLeft, totalTicks }]) => ({
+            kind,
+            remaining: Math.round((ticksLeft / tickRate) * 1000),
+            duration: Math.round((totalTicks / tickRate) * 1000),
+          })),
         },
       });
     }

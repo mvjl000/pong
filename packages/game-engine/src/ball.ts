@@ -80,7 +80,7 @@ export function collideWithPaddle(
   paddle: Paddle,
 ): PaddleContact | null {
   const { radius } = config.ball;
-  const halfW = config.paddle.width / 2;
+  const halfW = paddle.width / 2;
   const halfH = config.paddle.height / 2;
 
   const before = { x: paddle.prevX, y: paddle.prevY, angle: paddle.prevAngle };
@@ -254,14 +254,15 @@ export function yieldToBall(config: GameConfig, ball: Ball, paddle: Paddle, zone
   const overlap = overlapRoundedBox(
     local.x,
     local.y,
-    config.paddle.width / 2,
+    paddle.width / 2,
     config.paddle.height / 2,
     config.ball.radius,
   );
   if (!overlap) return false;
   const n = rotate(paddle.angle, overlap.nx, overlap.ny);
   const push = overlap.depth + SKIN;
-  const next = clampToZone(config.paddle, zone, paddle.x - n.x * push, paddle.y - n.y * push, paddle.angle);
+  const size = { width: paddle.width, height: config.paddle.height };
+  const next = clampToZone(size, zone, paddle.x - n.x * push, paddle.y - n.y * push, paddle.angle);
   paddle.x = next.x;
   paddle.y = next.y;
   return true;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ServerMessage } from '@tiltball/protocol';
+import type { ServerMessage, StateMessage } from '@tiltball/protocol';
 import { type Peer, type Session, SessionRegistry } from '../src/sessions.ts';
 
 class FakePeer implements Peer {
@@ -88,10 +88,10 @@ describe('SessionRegistry', () => {
     registry.relayToHost(session, second.slot, second.peer, input);
     expect(peer.received).toEqual([{ t: 'from-player', player: 'p2', message: input }]);
 
-    const state = {
+    const state: StateMessage = {
       t: 'state', phase: 'ready', mode: 'versus', inGame: true, rival: 'ready', score: { you: 0, rival: 0 },
-      lastPoint: null, winner: null, time: 0, lastChance: false, active: null, remaining: 0, duration: 5000,
-    } as const;
+      lastPoint: null, winner: null, time: 0, lastChance: false, bonuses: [],
+    };
     registry.relayToPlayer(session, peer, 'p2', state);
     expect(second.peer.received).toEqual([state]);
     expect(first.peer.received).toEqual([]);

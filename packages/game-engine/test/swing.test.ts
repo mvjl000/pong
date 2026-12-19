@@ -120,7 +120,7 @@ describe('timed hits', () => {
   it('starts counting afresh once the ball has bounced off a solid floor', () => {
     const game = new Game().play().placePaddle(300, 700).placeBall(800, 800, 0, 600);
     game.paddle.softTouches = 3;
-    game.player.activeBonus = { kind: 'floor', ticksLeft: 999, totalTicks: 999 };
+    game.player.bonuses.floor = { ticksLeft: 999, totalTicks: 999 };
     game.seconds(0.3);
     expect(game.count('wall-hit')).toBe(1);
     expect(game.paddle.softTouches).toBe(0);

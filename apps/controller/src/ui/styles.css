@@ -182,6 +182,10 @@ button:disabled {
   background: var(--player);
   border-radius: 0.2rem;
   opacity: 0.8;
+  transition: width 0.2s;
+}
+.move .paddle.long {
+  width: 60%;
 }
 .move .label {
   position: absolute;
@@ -226,10 +230,16 @@ button:disabled {
 .pad.urgent.touched {
   background: #fff;
 }
-.bonus {
+.bonuses {
   position: absolute;
   inset: auto 0 0;
-  padding: 0.5rem;
+  display: grid;
+  gap: 1px;
+}
+.bonus {
+  position: relative;
+  padding: 0.15rem;
+  font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
 }
 .action .bonus span {

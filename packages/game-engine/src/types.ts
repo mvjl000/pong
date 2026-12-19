@@ -39,6 +39,8 @@ export interface Strike {
 }
 
 export interface Paddle {
+  /** Current length; a bonus changes it. */
+  width: number;
   x: number;
   y: number;
   angle: number;
@@ -78,8 +80,16 @@ export interface Paddle {
   broken: boolean;
 }
 
-/** `floor`: the open bottom turns solid below the owner's part of the arena. */
-export type BonusKind = 'floor';
+/**
+ * `floor`: the open bottom turns solid below the owner's part of the arena.
+ * `long`: the owner's paddle is longer.
+ */
+export type BonusKind = 'floor' | 'long';
+
+export interface ActiveBonus {
+  ticksLeft: number;
+  totalTicks: number;
+}
 
 export interface Bubble {
   id: number;
@@ -100,7 +110,8 @@ export interface Player {
   zone: Zone;
   score: number;
   paddle: Paddle;
-  activeBonus: { kind: BonusKind; ticksLeft: number; totalTicks: number } | null;
+  /** Bonuses working for this player right now; different kinds can overlap. */
+  bonuses: Partial<Record<BonusKind, ActiveBonus>>;
 }
 
 export type PauseReason = 'player' | 'connection';

@@ -45,6 +45,13 @@ export type GameMode = 'solo' | 'versus';
 export type SeatStatus = 'open' | 'calibrating' | 'ready' | 'lost';
 export type Side = 'you' | 'rival';
 
+export interface BonusState {
+  kind: string;
+  /** Milliseconds left, and how many there were to begin with. */
+  remaining: number;
+  duration: number;
+}
+
 /** The game as seen by one player. */
 export interface StateMessage {
   t: 'state';
@@ -61,11 +68,8 @@ export interface StateMessage {
   time: number;
   /** The paddle gives way at the next soft touch. */
   lastChance: boolean;
-  /** The bonus working for the player right now. */
-  active: string | null;
-  /** Milliseconds of the active bonus left, and its full duration. */
-  remaining: number;
-  duration: number;
+  /** Bonuses working for the player right now. */
+  bonuses: BonusState[];
 }
 
 // ---- Client → server -------------------------------------------------------

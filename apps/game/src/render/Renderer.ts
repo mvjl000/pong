@@ -1,5 +1,5 @@
 import { type GameConfig, playerIdentity } from '@tiltball/config';
-import type { Bubble, GameEngine, GameEvent, Player } from '@tiltball/game-engine';
+import type { BonusKind, Bubble, GameEngine, GameEvent, Player } from '@tiltball/game-engine';
 import { Application, Container, FillGradient, Graphics, Sprite, type Texture } from 'pixi.js';
 import { Effects } from './Effects.ts';
 import { barGlowTexture, glowTexture } from './textures.ts';
@@ -18,6 +18,8 @@ const playerColor = (id: string) => Number.parseInt(playerIdentity(id).color.sli
 /** Mixes a colour towards black. */
 const darken = (color: number, strength: number) =>
   [16, 8, 0].reduce((sum, shift) => sum | (Math.round(((color >> shift) & 255) * strength) << shift), 0);
+/** Brightness of something that is about to run out, 0.2..1. */
+const expiryBlink = (secondsLeft: number) => (secondsLeft < 1.5 ? 0.6 + 0.4 * Math.cos(secondsLeft * 14) : 1);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Draws the engine's state. Reads it, never changes it. */
@@ -168,14 +170,14 @@ export class Renderer {
   /** A solid floor is as plain to see as the walls, and blinks before it goes. */
   #drawFloors(players: Player[]): void {
     this.#floors.clear();
-    for (const { id, inGame, zone, activeBonus } of players) {
-      if (!inGame || activeBonus?.kind !== 'floor') continue;
-      const { ticksLeft, totalTicks } = activeBonus;
+    for (const { id, inGame, zone, bonuses } of players) {
+      if (!inGame || !bonuses.floor) continue;
+      const { ticksLeft, totalTicks } = bonuses.floor;
       const { tickRate } = this.#engine.config.simulation;
       const left = ticksLeft / tickRate;
       // Unrolls from the middle when it starts; it is solid from the first moment.
       const opening = Math.min(1, (totalTicks - ticksLeft) / tickRate / 0.2);
-      const blink = left < 1.5 ? 0.6 + 0.4 * Math.cos(left * 14) : 1;
+      const blink = expiryBlink(left);
       const half = ((zone.right - zone.left) / 2) * opening;
       const middle = (zone.left + zone.right) / 2;
       const color = this.#bonusColor(id);
@@ -244,7 +246,7 @@ export class Renderer {
     for (const bubble of bubbles) {
       let view = this.#bubbles.get(bubble.id);
       if (!view) {
-        view = new BubbleView(this.#engine.config.bonus.radius, this.#light(COLORS.bonus, 190, 0.35));
+        view = new BubbleView(bubble.kind, this.#engine.config.bonus.radius, this.#light(COLORS.bonus, 190, 0.35));
         this.#bubbles.set(bubble.id, view);
         this.#bubbleLayer.addChild(view.view);
       }
@@ -299,9 +301,12 @@ class PaddleView {
   #flash = 0;
   #refill = 0;
   #lit = 0;
+  /** The paddle's current length. */
+  #width: number;
 
   constructor(config: GameConfig, glow: Texture) {
     this.#config = config;
+    this.#width = config.paddle.width;
     this.#glow = new Sprite(glow);
     this.#glow.anchor.set(0.5);
     this.#glow.blendMode = 'add';
@@ -316,13 +321,14 @@ class PaddleView {
   lightPosition(softTouch: number): { x: number; y: number } | null {
     const { count } = this.#lights(softTouch);
     if (softTouch < 1 || softTouch > count) return null;
-    const offset = this.#config.paddle.width * ((count - softTouch + 0.5) / count - 0.5);
+    const offset = this.#width * ((count - softTouch + 0.5) / count - 0.5);
     const { x, y } = this.view.position;
     return { x: x + Math.cos(this.view.rotation) * offset, y: y + Math.sin(this.view.rotation) * offset };
   }
 
   draw(player: Player, color: number, alpha: number, seconds: number, time: number): void {
-    const { paddle } = player;
+    const { paddle, bonuses } = player;
+    this.#width = paddle.width;
     this.view.visible = player.inGame;
     this.view.position.set(lerp(paddle.prevX, paddle.x, alpha), lerp(paddle.prevY, paddle.y, alpha));
     this.view.rotation = lerp(paddle.prevAngle, paddle.angle, alpha);
@@ -343,7 +349,10 @@ class PaddleView {
     const blink = lit === 0 ? 0.5 + 0.5 * Math.cos(time * 15) : 0;
     this.#glow.tint = color;
     this.#glow.alpha = Math.min(1, (isSwinging ? 0.8 : 0.35) + this.#flash * 0.5 + blink * 0.5);
+    // The glow's spread stays the same; only the bar inside it is stretched.
+    this.#glow.width = paddle.width + PADDLE_GLOW * 2;
     this.#drawBody(isSwinging || blink > 0.5 ? 0xffffff : color, color, count, lit, isSwinging);
+    if (bonuses.long) this.#dimEnds(1 - expiryBlink(bonuses.long.ticksLeft / this.#config.simulation.tickRate));
   }
 
   #lights(softTouches: number): { count: number; lit: number } {
@@ -354,7 +363,8 @@ class PaddleView {
   }
 
   #drawBody(outline: number, color: number, count: number, lit: number, isSwinging: boolean): void {
-    const { width: w, height: h } = this.#config.paddle;
+    const w = this.#width;
+    const h = this.#config.paddle.height;
     // Always whole and solid: every part of it can hit, lit or not.
     this.#body
       .roundRect(-w / 2, -h / 2, w, h, 4)
@@ -373,9 +383,20 @@ class PaddleView {
     }
   }
 
+  /** The extra length flickers shortly before it goes. */
+  #dimEnds(strength: number): void {
+    const { width, height: h } = this.#config.paddle;
+    const extra = (this.#width - width) / 2;
+    if (extra <= 0 || strength <= 0) return;
+    for (const x of [-this.#width / 2, width / 2]) {
+      this.#body.rect(x, -h / 2, extra, h).fill({ color: COLORS.ground, alpha: strength });
+    }
+  }
+
   /** @param progress from breaking apart to being whole again, 0..1 */
   #drawPieces(color: number, progress: number): void {
-    const { width: w, height: h } = this.#config.paddle;
+    const w = this.#width;
+    const h = this.#config.paddle.height;
     const apart = progress < 0.3 ? 1 - (1 - progress / 0.3) ** 3 : Math.min(1, (1 - progress) / 0.3);
     for (let i = 0; i < CRACKS.length - 1; i++) {
       const [from, to] = [(CRACKS[i]! - 0.5) * w, (CRACKS[i + 1]! - 0.5) * w];
@@ -402,19 +423,26 @@ class PaddleView {
   }
 }
 
+const BONUS_ICONS: Record<BonusKind, (graphics: Graphics, r: number) => Graphics> = {
+  // A ball bouncing on a line.
+  floor: (g, r) => g.roundRect(-r, 0.62 * r, 2 * r, 0.26 * r, 2).circle(0, -0.2 * r, 0.34 * r),
+  // A bar being pulled apart.
+  long: (g, r) =>
+    g
+      .roundRect(-0.5 * r, -0.16 * r, r, 0.32 * r, 2)
+      .poly([-1.15 * r, 0, -0.65 * r, -0.45 * r, -0.65 * r, 0.45 * r])
+      .poly([1.15 * r, 0, 0.65 * r, -0.45 * r, 0.65 * r, 0.45 * r]),
+};
+
 class BubbleView {
   readonly view = new Container();
   readonly #ring = new Graphics();
   readonly #radius: number;
 
-  constructor(radius: number, glow: Sprite) {
+  constructor(kind: BonusKind, radius: number, glow: Sprite) {
     this.#radius = radius;
     const r = radius * 0.52;
-    // A ball bouncing on a line: the floor.
-    const icon = new Graphics()
-      .roundRect(-r, 0.62 * r, 2 * r, 0.26 * r, 2)
-      .circle(0, -0.2 * r, 0.34 * r)
-      .fill(COLORS.bonus);
+    const icon = BONUS_ICONS[kind](new Graphics(), r).fill(COLORS.bonus);
     this.view.addChild(glow, this.#ring, icon);
   }
 

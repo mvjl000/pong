@@ -134,13 +134,17 @@ describe('robustness', () => {
       const random = seeded(seed);
       const game = new Game(() => {}, seed).play();
       // Half the runs also keep the floor solid, so the ball can get stuck against it.
-      const floor = { kind: 'floor', ticksLeft: 1e9, totalTicks: 1e9 } as const;
-      if (seed % 2) game.player.activeBonus = { ...floor };
+      if (seed % 2) game.player.bonuses.floor = { ticksLeft: 1e9, totalTicks: 1e9 };
       const { config, state } = game.engine;
       let tick = 0;
       game.seconds(40, () => {
         if (tick++ % 4 === 0) {
           // Thrash around, every now and then lunging straight at the ball.
+          // The paddle keeps growing and shrinking, also right next to the ball.
+          if (random() < 0.02) {
+            if (game.player.bonuses.long) delete game.player.bonuses.long;
+            else game.player.bonuses.long = { ticksLeft: 1e9, totalTicks: 1e9 };
+          }
           const { targetX, targetY } = game.paddle;
           const lunge = random() < 0.1;
           const dx = lunge ? game.ball.x - targetX : (random() - 0.5) * 500;
@@ -155,18 +159,18 @@ describe('robustness', () => {
         expect(ball.x).toBeGreaterThanOrEqual(r);
         expect(ball.x).toBeLessThanOrEqual(config.arena.width - r);
         expect(ball.y).toBeGreaterThanOrEqual(r);
-        if (game.player.activeBonus) expect(ball.y).toBeLessThanOrEqual(config.arena.height - r);
+        if (game.player.bonuses.floor) expect(ball.y).toBeLessThanOrEqual(config.arena.height - r);
         expect(speed(ball)).toBeLessThanOrEqual(config.ball.maxSpeed + 1);
         if (paddle.ghost === 0) {
           const c = Math.cos(paddle.angle);
           const s = Math.sin(paddle.angle);
           const dx = ball.x - paddle.x;
           const dy = ball.y - paddle.y;
-          const overlap = overlapRoundedBox(dx * c + dy * s, dy * c - dx * s, 105, 9, r);
+          const overlap = overlapRoundedBox(dx * c + dy * s, dy * c - dx * s, paddle.width / 2, 9, r);
           expect(overlap?.depth ?? 0).toBeLessThan(1);
         }
         // Keep the game going so collisions stay frequent.
-        if (ball.y > 860 && !game.player.activeBonus) game.placeBall(800, 300, 300, -900);
+        if (ball.y > 860 && !game.player.bonuses.floor) game.placeBall(800, 300, 300, -900);
       });
       expect(state.phase).toBe('playing');
       expect(game.count('paddle-hit')).toBeGreaterThan(5);
