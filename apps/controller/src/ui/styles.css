@@ -238,33 +238,53 @@ button:disabled {
   background: #fff;
 }
 .pad:has(.effects) {
-  /* Keeps the text clear of the timers below it. */
-  padding-bottom: calc(var(--timers) * 1.6rem);
+  /* Keeps the text clear of the labels below it. */
+  padding-bottom: 2.6rem;
 }
+.pad:has(.effects):not(.urgent) > span {
+  color: var(--light);
+}
+/* Each effect gets a column as tall as the pad, so its level shows from the corner of the eye. */
 .effects {
   position: absolute;
-  inset: auto 0 0;
-  display: grid;
-  gap: 1px;
+  inset: 0;
+  display: flex;
+  gap: 2px;
 }
 .effect {
+  --fill: color-mix(in srgb, var(--effect) 50%, var(--ground));
+  --surface: var(--effect);
   position: relative;
-  height: 1.5rem;
-  font-size: 0.9rem;
-  line-height: 1.5rem;
-  font-variant-numeric: tabular-nums;
-}
-.action .effect span {
-  color: var(--light);
+  flex: 1;
+  overflow: hidden;
 }
 .effect.harmful {
   --effect: var(--harm);
 }
+.touched .effect {
+  --fill: color-mix(in srgb, var(--effect) 65%, var(--ground));
+}
+/* The pad itself is lit up then, so the level is a shadow on it. */
+.urgent .effect {
+  --fill: rgb(0 0 0 / 0.2);
+  --surface: var(--ground);
+}
 .fill {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--effect) 50%, var(--ground));
-  transform-origin: left;
+  background: var(--fill);
+  border-top: 3px solid var(--surface);
+}
+.effect-label {
+  position: absolute;
+  inset: auto 0 0.4rem;
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+.effect-label b {
+  display: block;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .settings {

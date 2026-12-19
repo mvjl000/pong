@@ -70,23 +70,28 @@ const EFFECTS: Record<string, { name: string; isHarmful?: boolean }> = {
   short: { name: 'Short paddle', isHarmful: true },
 };
 
-/** Counts down on its own between updates from the desktop. */
+/** Fills the pad and drains like a tank. Counts down on its own between updates from the desktop. */
 function EffectTimer({ controller, kind }: { controller: Controller; kind: string }) {
   const fill = useRef<HTMLDivElement>(null);
-  const text = useRef<HTMLSpanElement>(null);
+  const text = useRef<HTMLElement>(null);
   useFrame(() => {
     const { game, gameAt } = controller.store.get();
     const effect = game?.effects.find((b) => b.kind === kind);
     if (!effect || !fill.current || !text.current) return;
     const elapsed = game?.phase === 'playing' ? performance.now() - gameAt : 0;
     const remaining = Math.max(0, effect.remaining - elapsed);
-    fill.current.style.transform = `scaleX(${remaining / effect.duration})`;
-    text.current.textContent = `${EFFECTS[kind]?.name ?? 'Effect'} ${(remaining / 1000).toFixed(1)}`;
+    fill.current.style.transform = `translateY(${(1 - remaining / effect.duration) * 100}%)`;
+    // Flickers at the end, in step with the desktop.
+    fill.current.style.opacity = remaining < 1500 ? `${0.6 + 0.4 * Math.cos(remaining * 0.014)}` : '1';
+    text.current.textContent = (remaining / 1000).toFixed(1);
   });
   return (
     <div className={`effect ${EFFECTS[kind]?.isHarmful ? 'harmful' : ''}`}>
       <div ref={fill} className="fill" />
-      <span ref={text} />
+      <div className="effect-label">
+        {EFFECTS[kind]?.name ?? 'Effect'}
+        <b ref={text} />
+      </div>
     </div>
   );
 }
@@ -161,9 +166,7 @@ function ActionPad({ controller, snapshot, isOnline }: Props & { isOnline: boole
   });
 
   return (
-    <div ref={pad} className={`pad action ${mode.kind} ${mode.kind === 'swing' && mode.urgent ? 'urgent' : ''} ${isTouched ? 'touched' : ''}`} style={{ '--timers': effects.length } as CSSProperties} role="button">
-      <strong>{mode.title}</strong>
-      {mode.note && <span>{mode.note}</span>}
+    <div ref={pad} className={`pad action ${mode.kind} ${mode.kind === 'swing' && mode.urgent ? 'urgent' : ''} ${isTouched ? 'touched' : ''}`} role="button">
       {effects.length > 0 && (
         <div className="effects">
           {effects.map(({ kind }) => (
@@ -171,6 +174,8 @@ function ActionPad({ controller, snapshot, isOnline }: Props & { isOnline: boole
           ))}
         </div>
       )}
+      <strong>{mode.title}</strong>
+      {mode.note && <span>{mode.note}</span>}
     </div>
   );
 }
