@@ -1,0 +1,31 @@
+# The name becomes the address, https://<app>.fly.dev, and has to be unique across Fly.io.
+app = "tiltball"
+# Every tap travels through here, so choose the region nearest to you: fly platform regions
+primary_region = "fra"
+
+# Games live in the server's memory, so a phone and its screen have to reach the same machine.
+# Never run more than one: always deploy with --ha=false.
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Stops while no page is open, and starts again with the next visit.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  # Open connections count as use, so a running game keeps the machine awake.
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 800
+    hard_limit = 1000
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

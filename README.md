@@ -72,6 +72,29 @@ Input then travels through the internet, which adds delay.
 PUBLIC_URL=https://your-tunnel.example.com pnpm dev
 ```
 
+## Put it on the internet
+
+Deployed, the game opens from one address on any computer or TV, phones can use any network, and iPhones
+need no certificate. In return every tap travels through the server, which adds delay. The repository is
+set up for [Fly.io](https://fly.io), which needs an account and its `fly` command:
+
+1. In `fly.toml`, change `app` to a name of your own, and `primary_region` to the region nearest to you.
+2. Create the app once, using the same name: `fly apps create <name>`
+3. Deploy, now and after every change:
+
+```bash
+fly deploy --ha=false
+```
+
+The game is then at `https://<name>.fly.dev`. With your own domain, set `PUBLIC_URL` under `[env]` in
+`fly.toml`, or the QR code keeps pointing to the old address.
+
+Keep `--ha=false`. Games live in the server's memory, and without it Fly.io adds a second machine, so a
+phone may not find its screen. `fly scale count 1` removes an extra one. Other hosts work too if they run
+the `Dockerfile` as a single instance; set `PUBLIC_URL` there.
+
+Anyone who knows the address can open a game, and there is no rate limit yet.
+
 ## Play on a TV
 
 Open the game in the TV's browser, either deployed or at `http://<computer's address>:8080` on the same

@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+.git
+.claude
+.certs
+.env*
+**/*.log
+**/.DS_Store

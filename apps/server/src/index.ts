@@ -11,8 +11,13 @@ import { builtApps, type Handler, sourceApps } from './web.ts';
 const isDev = process.argv.includes('--dev');
 const httpPort = Number(process.env.PORT ?? NETWORK.httpPort);
 const httpsPort = Number(process.env.HTTPS_PORT ?? NETWORK.httpsPort);
-/** Set when a tunnel or reverse proxy provides HTTPS, e.g. https://example.trycloudflare.com */
-const publicUrl = process.env.PUBLIC_URL?.replace(/\/+$/, '');
+/**
+ * Set when a tunnel or reverse proxy provides HTTPS, e.g. https://example.trycloudflare.com.
+ * On Fly.io it follows from the app's name, unless the app has its own domain.
+ */
+const publicUrl = (
+  process.env.PUBLIC_URL ?? (process.env.FLY_APP_NAME && `https://${process.env.FLY_APP_NAME}.fly.dev`)
+)?.replace(/\/+$/, '');
 
 const addresses = process.env.LAN_IP ? [process.env.LAN_IP] : localAddresses();
 const lanHost = addresses[0] ?? 'localhost';

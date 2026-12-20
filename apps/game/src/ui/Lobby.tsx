@@ -8,6 +8,8 @@ export function Lobby({ host, snapshot }: { host: GameHost; snapshot: HostSnapsh
   const readyCount = seats.filter((s) => s.status === 'ready').length;
   const hasRoom = seats.some((s) => s.status === 'open' || s.status === 'lost');
   const usesMouse = seats.some((s) => s.byMouse);
+  // With a certificate of our own, or none at all, the game runs on a computer nearby, not on the internet.
+  const needsSameNetwork = pairing !== null && (pairing.certificateUrl !== null || !pairing.secure);
 
   if (snapshot.serverFull) {
     return (
@@ -33,7 +35,8 @@ export function Lobby({ host, snapshot }: { host: GameHost; snapshot: HostSnapsh
           <p>
             {
               [
-                'Scan the code with your phone’s camera. It needs to be on the same Wi-Fi as this computer.',
+                'Scan the code with your phone’s camera.' +
+                  (needsSameNetwork ? ' It needs to be on the same Wi-Fi as this screen.' : ''),
                 'A second player can scan the same code to join.',
                 'Don’t let the ball fall on your side. First to ' + host.engine.config.versus.pointsToWin + ' points wins.',
               ][readyCount]
