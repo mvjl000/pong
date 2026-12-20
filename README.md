@@ -72,6 +72,16 @@ Input then travels through the internet, which adds delay.
 PUBLIC_URL=https://your-tunnel.example.com pnpm dev
 ```
 
+## Play on a TV
+
+Open the game in the TV's browser, either deployed or at `http://<computer's address>:8080` on the same
+network. Press a button on the remote once for sound; everything else works from the phones.
+
+A TV doesn't notice that people are playing on phones, so the page asks it to stay awake: with a wake
+lock where the browser has one (HTTPS only), otherwise by playing a silent video behind the game. After
+ten minutes without a game or any other activity it may go to sleep. Some TVs, LG's among them, may
+ignore both. Then switch off the screensaver in the TV's settings, or connect a laptop.
+
 ### If something doesn't work
 
 | Problem | Try |
@@ -81,6 +91,7 @@ PUBLIC_URL=https://your-tunnel.example.com pnpm dev
 | Safari warns about the certificate | Step 3 above is separate from installing the profile and easy to miss. |
 | Motion access was refused | Close Safari completely, then scan again. Or choose to play with touch only. |
 | The controls are upside down | With rotation lock on, hold the phone with the charging port on the right. |
+| The TV's screensaver starts during a game | See [Play on a TV](#play-on-a-tv). |
 | A port is taken | `PORT=9000 HTTPS_PORT=9443 pnpm dev` |
 
 ### Checks that need a real phone
@@ -96,6 +107,7 @@ The iOS Simulator has no motion sensor, so verify these by hand after changing i
 - Moving, tilting and hitting work at the same time.
 - Tapping when the ball visibly lands counts as a hit. If taps feel late, raise `swing.lateSeconds`.
 - Locking a phone pauses the game, and unlocking it reconnects.
+- On a TV with the shortest screensaver delay, a game played without touching the remote isn't interrupted.
 - With two phones, each one controls only its own paddle, and input stays smooth on both.
 
 ## How it fits together
@@ -112,7 +124,7 @@ phone ◀──state── server (relay) ◀── desktop
 | `apps/server` | Sessions, message relay, HTTPS certificates. Serves both apps. Holds no game state. |
 | `packages/game-engine` | Rules and physics. No DOM, rendering, network or clock. |
 | `packages/protocol` | Message types, and validation of everything clients send. |
-| `packages/client` | Browser code both apps share: reconnecting socket, small store. |
+| `packages/client` | Browser code both apps share: reconnecting socket, keeping the screen awake, small store. |
 | `packages/config` | All constants. |
 
 - **The desktop decides everything.** The phone sends input only, as running totals with sequence

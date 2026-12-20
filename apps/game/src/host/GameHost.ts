@@ -1,5 +1,5 @@
-import { ReconnectingSocket, Store } from '@tiltball/client';
-import { NETWORK, PLAYERS } from '@tiltball/config';
+import { createStayAwake, ReconnectingSocket, Store } from '@tiltball/client';
+import { NETWORK, PLAYERS, SCREEN } from '@tiltball/config';
 import { GameEngine, type Mode, type PauseReason, type Phase, type PlayerId } from '@tiltball/game-engine';
 import type { ActionName, PlayerMessage, SeatStatus, ServerMessage } from '@tiltball/protocol';
 import { SoundEffects, type SoundStatus } from '../audio/SoundEffects.ts';
@@ -73,6 +73,7 @@ export class GameHost {
   });
   readonly #renderer = new Renderer(this.engine);
   readonly #sounds = new SoundEffects(this.engine.config, (sound) => this.store.set({ sound }));
+  readonly #awake = createStayAwake(SCREEN.lockTimeoutMs, '/stay-awake.mp4');
   readonly #socket: ReconnectingSocket;
   readonly #seats = PLAYERS.map(({ id }) => new Seat(id));
   #mouse: MouseInput | null = null;
@@ -81,6 +82,8 @@ export class GameHost {
   #lastUiUpdate = 0;
   #lastStateSent = 0;
   #gameOverAt = 0;
+  /** When someone last did something, here or on a phone. Tilting doesn't count: no hand is ever still. */
+  #lastActivity = performance.now();
   /** Who was on their last chance in the previous frame. */
   #lastChances = '';
 
@@ -100,7 +103,9 @@ export class GameHost {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.engine.pause();
     });
+    window.addEventListener('pointerdown', this.#noteActivity);
     window.addEventListener('keydown', (event) => {
+      this.#noteActivity();
       if (event.repeat) return;
       if (event.code === 'Space' || event.code === 'Enter') {
         // A focused button already handles these keys itself.
@@ -217,6 +222,7 @@ export class GameHost {
   }
 
   #perform(seat: Seat, action: ActionName): void {
+    this.#noteActivity();
     const { phase } = this.engine.state;
     if (action === 'swing') this.engine.command(seat.id, { type: 'swing' });
     else if (action === 'start' && phase === 'ready') this.engine.start();
@@ -233,6 +239,7 @@ export class GameHost {
   }
 
   #seatChanged(seat: Seat): void {
+    this.#noteActivity();
     this.engine.setPlayerStatus(seat.id, { connected: seat.connected, calibrated: seat.calibrated });
     this.#updateUi();
     this.#sendStates();
@@ -304,6 +311,7 @@ export class GameHost {
 
     const events = this.engine.drainEvents();
     for (const event of events) {
+      if (event.type === 'phase') this.#noteActivity();
       if (event.type === 'phase' && event.phase === 'gameover') this.#gameOverAt = performance.now();
       this.#renderer.handle(event);
       this.#sounds.handle(event);
@@ -316,7 +324,19 @@ export class GameHost {
     this.#lastChances = lastChances;
     if (isNotable || isUrgent || now - this.#lastStateSent > NETWORK.stateIntervalMs) this.#sendStates();
     if (isNotable || now - this.#lastUiUpdate > UI_INTERVAL_MS) this.#updateUi();
+    this.#keepScreenOn();
   };
+
+  #noteActivity = (): void => {
+    this.#lastActivity = performance.now();
+  };
+
+  /** Always during play; otherwise only until everyone seems to have left. */
+  #keepScreenOn(): void {
+    const { phase } = this.engine.state;
+    const isRunning = phase === 'countdown' || phase === 'playing';
+    this.#awake.set(isRunning || performance.now() - this.#lastActivity < SCREEN.idleAwakeMs);
+  }
 
   #updateUi(): void {
     this.#lastUiUpdate = performance.now();

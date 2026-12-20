@@ -18,7 +18,7 @@ export function PlayScreen({ controller, snapshot }: Props) {
   const { game, connection, hostConnected, touchOnly } = snapshot;
   const isOnline = connection === 'joined' && hostConnected;
   const { name, color } = playerIdentity(snapshot.player);
-  const status = connection !== 'joined' ? 'Reconnecting…' : hostConnected ? name : 'Waiting for the computer…';
+  const status = connection !== 'joined' ? 'Reconnecting…' : hostConnected ? name : 'Waiting for the big screen…';
   const isVersus = game?.mode === 'versus' && game.inGame;
   const canLeave = game?.inGame && (game.phase === 'paused' || game.phase === 'gameover');
 

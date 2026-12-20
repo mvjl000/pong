@@ -27,6 +27,8 @@ body {
   grid-template-rows: auto 1fr;
   height: 100vh;
   padding: 0 1.5rem 1rem;
+  /* Covers the silent video that keeps the screen on. */
+  background: var(--ground);
 }
 
 .hide-cursor {

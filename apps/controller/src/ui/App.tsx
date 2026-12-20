@@ -1,14 +1,14 @@
-import { type ReactNode, useEffect, useRef, useSyncExternalStore } from 'react';
+import { type ReactNode, useRef, useSyncExternalStore } from 'react';
 import { facing } from '../input/watchFacing.ts';
 import type { Controller, ControllerSnapshot } from '../session/Controller.ts';
 import { PlayScreen } from './PlayScreen.tsx';
 import { useFrame } from './useFrame.ts';
 
 const ERRORS: Record<NonNullable<ControllerSnapshot['error']>, { title: string; text: string; retry?: boolean }> = {
-  'no-session': { title: 'No game yet', text: 'Open Tiltball on your computer and scan the code it shows.' },
+  'no-session': { title: 'No game yet', text: 'Open Tiltball on a computer or TV and scan the code it shows.' },
   'session-not-found': {
     title: 'Game not found',
-    text: 'It may have been closed. Scan the code on your computer again; if it is just reloading, this page reconnects.',
+    text: 'It may have been closed. Scan the code on the big screen again; if it is just reloading, this page reconnects.',
   },
   'session-full': {
     title: 'Both places are taken',
@@ -22,7 +22,6 @@ const ERRORS: Record<NonNullable<ControllerSnapshot['error']>, { title: string; 
 export function App({ controller }: { controller: Controller }) {
   const snapshot = useSyncExternalStore(controller.store.subscribe, controller.store.get);
   const { turn } = useSyncExternalStore(facing.subscribe, facing.get);
-  useWakeLock();
 
   const { error } = snapshot;
   if (error) {
@@ -121,21 +120,4 @@ function Message({ title, text, children }: { title: string; text: string; child
       {children}
     </div>
   );
-}
-
-/** Tilting alone doesn't count as using the phone, so keep the screen from locking. */
-function useWakeLock(): void {
-  useEffect(() => {
-    const request = () => {
-      if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').catch(() => {});
-    };
-    request();
-    document.addEventListener('visibilitychange', request);
-    // Some browsers only grant it after a touch.
-    document.addEventListener('pointerup', request, { once: true });
-    return () => {
-      document.removeEventListener('visibilitychange', request);
-      document.removeEventListener('pointerup', request);
-    };
-  }, []);
 }
